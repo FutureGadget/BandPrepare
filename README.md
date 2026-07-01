@@ -32,7 +32,10 @@
 
 > ⚠️ 받은 앱은 정식 서명/공증이 안 돼 있어 **첫 실행 때 OS 경고**가 한 번 뜹니다(허용하면 다음부터는 없음).
 > macOS는 `BandPrepare.app` 을 **우클릭 → 열기**(또는 `xattr -dr com.apple.quarantine BandPrepare.app`),
-> Windows는 SmartScreen → 추가 정보 → 실행. 자세히는 각 가이드와
+> Windows는 SmartScreen → 추가 정보 → 실행.
+> macOS에서 **"손상되어 열 수 없습니다 / is damaged"** 라고 뜨면 같은
+> `xattr -dr com.apple.quarantine BandPrepare.app` 을 실행하면 열립니다.
+> 자세히는 각 가이드와
 > [개발 가이드](docs/DEVELOPMENT.md#다운로드한-릴리스-첫-실행-서명-경고-우회)에 있습니다.
 > 첫 실행에는 모델 가중치를 받느라 인터넷이 필요합니다(이후 캐시됨).
 

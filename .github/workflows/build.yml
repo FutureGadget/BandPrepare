@@ -123,6 +123,10 @@ jobs:
       # macOS bundles are already ad-hoc signed by PyInstaller (free, no certs) —
       # enough for the .app to launch via Finder (Gatekeeper still shows the
       # one-time "unidentified developer" prompt; right-click → Open clears it).
+      # NOTE: that ad-hoc seal only survives distribution if the release zip carries
+      # no AppleDouble (._*) files — see the --norsrc/--noextattr flags on the
+      # "Package bundle" steps below. Break that and Gatekeeper escalates the prompt
+      # to "damaged and can't be opened" (regression fixed after 0.4.0).
       # To remove that prompt for distribution: import a Developer ID cert,
       # re-codesign the .app, then notarize with `xcrun notarytool submit` (paid).
       # Windows: signtool sign /fd sha256 /tr <timestamp> dist\bandprepare\*.exe
@@ -151,9 +155,26 @@ jobs:
       # job appends its own asset to the release that the action auto-creates.
       - name: Package bundle (macOS — .app via ditto)
         if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/')
-        # ditto preserves the .app's symlinks + ad-hoc code signature and yields a
-        # .zip Finder/Safari auto-expand; --keepParent keeps BandPrepare.app as root.
-        run: ditto -c -k --keepParent dist/BandPrepare.app "bandprepare-${{ matrix.label }}-${{ github.ref_name }}.zip"
+        # ditto stores symlinks + keeps the ad-hoc signature; --keepParent keeps
+        # BandPrepare.app as the zip root. --norsrc/--noextattr/--noqtn are REQUIRED:
+        # without them ditto embeds AppleDouble (._*) sidecars for the bundle's
+        # extended attributes. A non-Apple unzip (Chrome, `unzip`, The Unarchiver…)
+        # materializes those ._* files INSIDE the .app, which invalidates the code
+        # seal → Gatekeeper reports "damaged and can't be opened" (see 0.4.0).
+        run: ditto --norsrc --noextattr --noqtn -c -k --keepParent dist/BandPrepare.app "bandprepare-${{ matrix.label }}-${{ github.ref_name }}.zip"
+
+      # Guard: extract the release zip with a NON-Apple unzip (worst case) and
+      # confirm no AppleDouble (._*) leaked in and the code seal still verifies.
+      # This is exactly what broke 0.4.0 — fail the release before publishing.
+      - name: Verify packaged .app survives a non-Apple unzip (macOS)
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/')
+        run: |
+          rm -rf _verify && mkdir _verify
+          /usr/bin/unzip -q "bandprepare-${{ matrix.label }}-${{ github.ref_name }}.zip" -d _verify
+          n=$(find _verify -name '._*' | wc -l | tr -d ' ')
+          test "$n" -eq 0 || { echo "::error::$n AppleDouble (._*) file(s) in the release zip"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 _verify/BandPrepare.app
+          rm -rf _verify
 
       - name: Package bundle (Linux)
         if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/')
@@ -378,9 +399,20 @@ jobs:
 
       - name: Package bundle
         if: startsWith(github.ref, 'refs/tags/')
-        # ditto preserves the .app's symlinks + ad-hoc code signature (see the
-        # macOS packaging note in the `build` job above).
-        run: ditto -c -k --keepParent dist/BandPrepare.app "bandprepare-macos-x86_64-${{ github.ref_name }}.zip"
+        # --norsrc/--noextattr/--noqtn stop ditto from embedding AppleDouble (._*)
+        # sidecars that break the code seal on a non-Apple unzip (see the macOS
+        # packaging note in the `build` job above — this is what broke 0.4.0).
+        run: ditto --norsrc --noextattr --noqtn -c -k --keepParent dist/BandPrepare.app "bandprepare-macos-x86_64-${{ github.ref_name }}.zip"
+
+      - name: Verify packaged .app survives a non-Apple unzip
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          rm -rf _verify && mkdir _verify
+          /usr/bin/unzip -q "bandprepare-macos-x86_64-${{ github.ref_name }}.zip" -d _verify
+          n=$(find _verify -name '._*' | wc -l | tr -d ' ')
+          test "$n" -eq 0 || { echo "::error::$n AppleDouble (._*) file(s) in the release zip"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 _verify/BandPrepare.app
+          rm -rf _verify
 
       - name: Attach bundle to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -393,4 +425,4 @@ jobs:
       # output and any leftover archive so the disk doesn't fill up over time.
       - name: Clean workspace
         if: always()
-        run: rm -rf build dist bandprepare-macos-x86_64-*.zip
+        run: rm -rf build dist _verify bandprepare-macos-x86_64-*.zip
