@@ -37,7 +37,7 @@ _STRINGS: dict[str, dict[str, str]] = {
     "menu_settings": {"ko": "설정", "en": "Settings"},
     "menu_language": {"ko": "언어", "en": "Language"},
     # --- input & output group ---
-    "io_group": {"ko": "입출력 파일", "en": "Input && output files"},
+    "io_group": {"ko": "입출력 파일", "en": "Input & output files"},
     "input_mode": {"ko": "입력 방식", "en": "Input"},
     "file_radio": {"ko": "파일", "en": "File"},
     "url_radio": {"ko": "유튜브 링크", "en": "YouTube link"},
@@ -86,8 +86,16 @@ _STRINGS: dict[str, dict[str, str]] = {
     "stem_group": {"ko": "스템 모델", "en": "Stem model"},
     "stem_model": {"ko": "스템 모델", "en": "Stem model"},
     "stem_model_desc": {
-        "ko": "입력 파일을 악기별 스템으로 분리할 때 사용하는 모델입니다.",
-        "en": "Model used to separate the input file into instrument stems.",
+        "ko": (
+            "입력 파일을 악기별 스템으로 분리할 때 사용하는 모델입니다. "
+            "선택한 모델의 가중치는 처음 사용할 때 1회 자동 다운로드되며"
+            "(인터넷 필요), 이후에는 캐시에서 오프라인으로 동작합니다."
+        ),
+        "en": (
+            "Model used to separate the input file into instrument stems. "
+            "The chosen model downloads its weights once on first use "
+            "(internet required); afterwards it runs offline from cache."
+        ),
     },
     "stems_to_keep": {"ko": "저장할 스템", "en": "Stems to keep"},
     "stems_to_keep_desc": {
@@ -107,9 +115,22 @@ _STRINGS: dict[str, dict[str, str]] = {
         "ko": "본인이 연주(또는 노래)할 파트를 체크하면 그 파트가 빠진 반주가 생깁니다",
         "en": "Check the part you'll play/sing to remove it from the mix",
     },
+    "minus_stems_label": {"ko": "제외할 스템", "en": "Stems to remove"},
     # --- drum split group ---
     "drum_group": {"ko": "드럼 분리", "en": "Drum split"},
     "drum_model": {"ko": "드럼 모델", "en": "Drum model"},
+    "drum_model_desc": {
+        "ko": (
+            "드럼 스템을 킥·스네어 등 조각으로 나눌 때 사용하는 모델입니다. "
+            "선택한 모델의 가중치는 처음 사용할 때 1회 자동 다운로드되며"
+            "(인터넷 필요), 이후에는 캐시에서 오프라인으로 동작합니다."
+        ),
+        "en": (
+            "Model used to split the drums stem into kit pieces. "
+            "The chosen model downloads its weights once on first use "
+            "(internet required); afterwards it runs offline from cache."
+        ),
+    },
     "drum_desc": {
         "ko": (
             "드럼 스템을 킥/스네어 등 조각으로 나눕니다. "
@@ -121,9 +142,30 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
     },
     "keep_drums": {"ko": "드럼 스템 유지", "en": "Keep drums stem"},
+    "keep_drums_tip": {
+        "ko": (
+            "드럼 분리 시, 조각(킥·스네어 등) 외에 드럼 전체 스템 파일도 함께 "
+            "저장합니다. 끄면 조각들만 남습니다."
+        ),
+        "en": (
+            "When drum split is on, also save the full drums stem alongside the "
+            "kit pieces; when off, only the pieces are kept."
+        ),
+    },
     # --- other group ---
     "other_group": {"ko": "기타", "en": "Other"},
     "device": {"ko": "장치", "en": "Device"},
+    "device_tip": {
+        "ko": (
+            "연산에 사용할 장치입니다. auto는 CUDA(NVIDIA)→Apple 실리콘 MPS→CPU "
+            "순으로 자동 선택합니다(인텔 맥은 CPU). 없는 장치를 직접 고르면 "
+            "오류가 납니다."
+        ),
+        "en": (
+            "Compute device. auto picks CUDA (NVIDIA) → Apple-Silicon MPS → CPU "
+            "(Intel Macs use CPU); selecting an unavailable device is an error."
+        ),
+    },
     "overwrite": {"ko": "덮어쓰기", "en": "Overwrite"},
     "overwrite_tip": {
         "ko": "결과 폴더에 같은 이름의 파일이 이미 있으면 덮어씁니다. 끄면 기존 파일은 건너뜁니다.",
