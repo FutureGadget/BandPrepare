@@ -237,6 +237,9 @@ class MainWindow(QMainWindow):
         self._last_output_dir: Path | None = None
         self._stem_checks: dict[str, QCheckBox] = {}
         self._minus_checks: dict[str, QCheckBox] = {}
+        # Every _labeled() container, so all form label columns can be sized to
+        # one shared width → fields start at the same x across all sections.
+        self._label_cols: list[QWidget] = []
 
         self._tr(self.setWindowTitle, "window_title")
         self._build_menu()
@@ -245,6 +248,7 @@ class MainWindow(QMainWindow):
         self._rebuild_stem_widgets()
         self._update_drum_controls_enabled()
         self._on_input_mode_changed()  # set initial file/URL row visibility
+        self._align_label_columns()    # unify label-column width now labels exist
 
     # ---- translation --------------------------------------------------------
 
@@ -261,6 +265,41 @@ class MainWindow(QMainWindow):
         """Re-apply every registered string in the currently active language."""
         for setter, key in self._translatables:
             setter(self._i18n.t(key))
+        # Label widths change with the language, so re-equalize the columns.
+        self._align_label_columns()
+
+    _UNBOUNDED_W = 16_777_215  # Qt's QWIDGETSIZE_MAX — clears a fixed-width cap
+    _LABEL_COL_PAD = 16        # gap after the longest label so its field isn't hugged
+
+    def _align_label_columns(self) -> None:
+        """Give every form label the same width so all fields start at one x.
+
+        Each section is its own QFormLayout, so without this each form sizes its
+        label column to its own longest label and the field columns drift apart.
+        Widths are recomputed (not hard-coded) so KO and EN each align tightly, and
+        padded so even the longest label (the checkbox rows) keeps a gap before its
+        field instead of the checkboxes butting against the label text.
+        """
+        cols = getattr(self, "_label_cols", None)
+        if not cols:
+            return
+        for c in cols:  # drop any prior fixed width before measuring natural size
+            c.setMinimumWidth(0)
+            c.setMaximumWidth(self._UNBOUNDED_W)
+        width = max(c.sizeHint().width() for c in cols) + self._LABEL_COL_PAD
+        for c in cols:
+            c.setFixedWidth(width)
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        """Re-align columns once the window is shown.
+
+        The first alignment runs in __init__ before the window is polished, so on
+        styles that resolve fonts/metrics only at show time (e.g. native macOS)
+        the label widths measured there are wrong. Recomputing here uses the real
+        on-screen metrics.
+        """
+        super().showEvent(event)
+        self._align_label_columns()
 
     def _set_language(self, lang: str) -> None:
         if self._i18n.set_lang(lang):
@@ -293,6 +332,15 @@ class MainWindow(QMainWindow):
         form = QFormLayout(parent) if parent is not None else QFormLayout()
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        # A form set on a QWidget (e.g. the gated minus/drum bodies) otherwise
+        # picks up the style's default layout margin, shifting its column right of
+        # the sibling forms; zero it so every section's label column starts at one x.
+        form.setContentsMargins(0, 0, 0, 0)
+        # macOS style defaults to FieldsStayAtSizeHint, so bare fields (the URL /
+        # output QLineEdits) keep their narrow sizeHint and clip long placeholders.
+        # Grow every non-fixed field to fill the column so inputs align at the
+        # right edge and nothing truncates (cross-platform-consistent).
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         return form
 
     def _help_button(self, builder) -> _HelpButton:
@@ -326,32 +374,27 @@ class MainWindow(QMainWindow):
         label = QLabel()
         self._tr(label.setText, label_key)
         row.addWidget(label)
+        self._label_cols.append(container)  # shared-width column (see _align_label_columns)
         return container
 
-    def _check_option(self, text_key: str, help_builder=None):
-        """A checkbox option row: ``[ⓘ|blank] text ☐``.
+    def _check_row(self, form: QFormLayout, text_key: str, help_builder=None) -> QCheckBox:
+        """Add a labelled checkbox as a form row: ``[ⓘ|blank] text   ☐``.
 
-        The check indicator sits to the RIGHT of its text (RightToLeft on the
-        box), the text lines up under the label-text column (past a leading ⓘ
-        slot), and an optional click-``ⓘ`` in that slot shows a description.
-        Returns ``(container_widget, checkbox)``.
+        The text lives in the label (shared label column, with its optional
+        click-ⓘ) and the checkbox is the field — text-less — so its box lines up
+        under the combos and the multi-checkbox rows instead of hugging the text.
+        Returns the checkbox.
         """
-        container = QWidget()
-        row = QHBoxLayout(container)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(_LABEL_SLOT_GAP)
-        if help_builder is not None:
-            slot: QWidget = self._help_button(help_builder)
-        else:
-            slot = QWidget()
-            slot.setFixedWidth(self._info_slot_w)
-        row.addWidget(slot)
-        check = QCheckBox()
-        check.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # box right of text
-        self._tr(check.setText, text_key)
-        row.addWidget(check)
-        row.addStretch(1)
-        return container, check
+        check = QCheckBox()  # no text: the label carries it so the box sits in the field column
+        # Wrap in an HBox and pin the box to the row's vertical center; without the
+        # explicit AlignVCenter the field sits ~2px high of the label (the label
+        # column is taller because of the ⓘ button).
+        field = QHBoxLayout()
+        field.setContentsMargins(0, 0, 0, 0)
+        field.addWidget(check, 0, Qt.AlignmentFlag.AlignVCenter)
+        field.addStretch(1)
+        form.addRow(self._labeled(text_key, help_builder), field)
+        return check
 
     def _section_header(
         self, group_layout: QVBoxLayout, title_key: str, *, help_builder=None, gated=False
@@ -382,11 +425,11 @@ class MainWindow(QMainWindow):
         title.setStyleSheet("font-weight: bold;")
         self._tr(title.setText, title_key)
         header.addWidget(title)
+        header.addStretch(1)  # push a gated toggle out to the right edge (title stays left)
         check = None
         if gated:
             check = _ToggleSwitch()  # clearer on/off affordance than a checkbox
             header.addWidget(check)
-        header.addStretch(1)  # keep the header items grouped at the left
         group_layout.addLayout(header)
 
         rule = QFrame()
@@ -525,13 +568,17 @@ class MainWindow(QMainWindow):
             ),
             self._stem_combo,
         )
-        stem_box.addLayout(stem_form)
-        stem_box.addWidget(
-            self._labeled("stems_to_keep", lambda: self._i18n.t("stems_to_keep_desc"))
-        )
+        # "저장할 스템": label + its checkboxes on ONE row — the checkboxes sit in
+        # the field column to the right of the label, aligned with the model combo
+        # above (no wrap to a separate line). The set is (re)built per model into
+        # _stems_layout, whose trailing stretch keeps the boxes left-packed.
         self._stems_layout = QHBoxLayout()
-        self._stems_layout.setContentsMargins(self._body_indent, 0, 0, 0)
-        stem_box.addLayout(self._stems_layout)
+        self._stems_layout.setContentsMargins(0, 0, 0, 0)
+        stem_form.addRow(
+            self._labeled("stems_to_keep", lambda: self._i18n.t("stems_to_keep_desc")),
+            self._stems_layout,
+        )
+        stem_box.addLayout(stem_form)
         root.addWidget(stem_group)
 
         # --- 마이너스원 / Mix-minus -------------------------------------------
@@ -546,8 +593,13 @@ class MainWindow(QMainWindow):
             gated=True,
         )
         self._minus_body = QWidget()
-        self._minus_layout = QHBoxLayout(self._minus_body)
-        self._minus_layout.setContentsMargins(self._body_indent, 0, 0, 0)
+        # "제외할 스템" label + its checkboxes on ONE row — same form-row style as
+        # 저장할 스템 above (checkboxes in the field column, right of the label).
+        # The section header already carries the ⓘ help, so the label has none.
+        minus_form = self._left_form(self._minus_body)
+        self._minus_layout = QHBoxLayout()
+        self._minus_layout.setContentsMargins(0, 0, 0, 0)
+        minus_form.addRow(self._labeled("minus_stems_label"), self._minus_layout)
         minus_box.addWidget(self._minus_body)
         self._minus_check.toggled.connect(self._minus_body.setEnabled)
         self._minus_body.setEnabled(False)  # matches the unchecked default
@@ -572,14 +624,18 @@ class MainWindow(QMainWindow):
         self._drum_combo = QComboBox()
         drum_form.addRow(
             self._labeled(
-                "drum_model", lambda: self._model_help(None, registry.DRUM_MODELS)
+                "drum_model",
+                lambda: self._model_help("drum_model_desc", registry.DRUM_MODELS),
             ),
             self._drum_combo,
         )
-        drum_body_box.addLayout(drum_form)
-        keep_container, self._keep_drums_check = self._check_option("keep_drums")
+        # Keep-drums as a row in the SAME form as the drum model, so its checkbox
+        # lines up with the drum-model combo (and every other field column).
+        self._keep_drums_check = self._check_row(
+            drum_form, "keep_drums", lambda: self._i18n.t("keep_drums_tip")
+        )
         self._keep_drums_check.setChecked(True)
-        drum_body_box.addWidget(keep_container)
+        drum_body_box.addLayout(drum_form)
         drum_box.addWidget(self._drum_body)
         self._drum_check.toggled.connect(self._drum_body.setEnabled)
         self._drum_body.setEnabled(False)  # matches the unchecked default
@@ -594,18 +650,19 @@ class MainWindow(QMainWindow):
         other_form = self._left_form()
         self._device_combo = QComboBox()
         self._device_combo.addItems(list(VALID_CHOICES))
-        other_form.addRow(self._labeled("device"), self._device_combo)
+        other_form.addRow(
+            self._labeled("device", lambda: self._i18n.t("device_tip")),
+            self._device_combo,
+        )
+        # Overwrite / verbose as form rows too, so their boxes align with the
+        # device combo (and every other field column) instead of hugging the text.
+        self._overwrite_check = self._check_row(
+            other_form, "overwrite", lambda: self._i18n.t("overwrite_tip")
+        )
+        self._verbose_check = self._check_row(
+            other_form, "verbose", lambda: self._i18n.t("verbose_tip")
+        )
         other_outer.addLayout(other_form)
-
-        # Overwrite / verbose: one per line, each with a click-ⓘ describing it.
-        ow_container, self._overwrite_check = self._check_option(
-            "overwrite", lambda: self._i18n.t("overwrite_tip")
-        )
-        other_outer.addWidget(ow_container)
-        vb_container, self._verbose_check = self._check_option(
-            "verbose", lambda: self._i18n.t("verbose_tip")
-        )
-        other_outer.addWidget(vb_container)
         root.addWidget(other_group)
 
         # Run + open-output buttons.
@@ -698,13 +755,13 @@ class MainWindow(QMainWindow):
             keep = QCheckBox(name)
             keep.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # box right of text
             keep.setChecked(True)  # keep all stems by default
-            self._stems_layout.addWidget(keep)
+            self._stems_layout.addWidget(keep, 0, Qt.AlignmentFlag.AlignVCenter)
             self._stem_checks[name] = keep
 
             minus = QCheckBox(name)
             minus.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
             minus.setChecked(False)  # remove nothing by default
-            self._minus_layout.addWidget(minus)
+            self._minus_layout.addWidget(minus, 0, Qt.AlignmentFlag.AlignVCenter)
             self._minus_checks[name] = minus
 
         self._stems_layout.addStretch(1)
@@ -1001,6 +1058,8 @@ def main() -> int:
     ffmpeg_path = audio.prepare_ffmpeg_path()
     window = MainWindow()
     window.show()
+    window.raise_()            # bring to front when launched from a terminal
+    window.activateWindow()    # (macOS otherwise leaves it behind the shell)
     if os.environ.get("BANDPREPARE_GUI_SELFTEST"):
         return _selftest(app, ffmpeg_path)
     return app.exec()
