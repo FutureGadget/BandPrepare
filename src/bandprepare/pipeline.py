@@ -174,7 +174,7 @@ def run(opts: Options) -> int:
     logger.info("스템 / stems      : %s", ", ".join(opts.stems))
     if opts.minus:
         logger.info("마이너스 / minus  : %s", ", ".join(opts.minus))
-    logger.info("악기모델/stem-model: %s", stem_info.display)
+    logger.info("스템모델/stem-model: %s", stem_info.display)
     logger.info("드럼분리/drum-split: %s", "on" if do_split else "off")
     if do_split:
         logger.info("드럼모델/drum-model: %s", drum_info.display)
@@ -186,7 +186,7 @@ def run(opts: Options) -> int:
     # ---- Stage 1: instrument stems -------------------------------------
     stage(logger, 1, total_stages, f"악기 분리 / Instrument separation ({stem_info.display})")
     step(logger, "모델 로딩 / loading model (first run downloads weights)")
-    emit("stem_model", 0.02, f"악기 모델 로딩 / loading instrument model ({stem_info.display})")
+    emit("stem_model", 0.02, f"스템 모델 로딩 / loading stem model ({stem_info.display})")
     separator = stem_info.load(stem_info, opts.resolved_device, shifts=opts.shifts)
 
     step(logger, "오디오 로딩 / loading audio")

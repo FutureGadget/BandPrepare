@@ -84,7 +84,7 @@ _STRINGS: dict[str, dict[str, str]] = {
     "output_format": {"ko": "출력 포맷", "en": "Output format"},
     # --- stem model group ---
     "stem_group": {"ko": "스템 모델", "en": "Stem model"},
-    "stem_model": {"ko": "악기 모델", "en": "Stem model"},
+    "stem_model": {"ko": "스템 모델", "en": "Stem model"},
     "stem_model_desc": {
         "ko": "입력 파일을 악기별 스템으로 분리할 때 사용하는 모델입니다.",
         "en": "Model used to separate the input file into instrument stems.",
