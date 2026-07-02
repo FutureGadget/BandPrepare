@@ -107,9 +107,13 @@ class _HelpButton(QToolButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         # Bigger, bold and in the full text colour so the click-for-help icon
         # actually stands out (the subdued grey was easy to miss).
+        # Explicit color makes the icon stand out, but a stylesheet color also
+        # overrides Qt's automatic disabled dimming — so add a :disabled rule to
+        # grey it out with its section (else it looks clickable while disabled).
         self.setStyleSheet(
             "QToolButton { border: none; color: palette(text);"
             " font-size: 16px; font-weight: bold; }"
+            "QToolButton:disabled { color: palette(mid); }"
         )
         self._help_provider = help_provider or (lambda: "")
         self.clicked.connect(self._reveal)
