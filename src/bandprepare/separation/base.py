@@ -44,6 +44,7 @@ class ModelInfo:
     channels: int = 2
     license_note: str = ""           # e.g. "CC BY-NC 4.0 (비상업용 / non-commercial)"
     description: str = ""            # one-line bilingual help, shown as a GUI tooltip
+    download_mb: int | None = None   # first-run weight download size (MB); None = no download
 
 
 @runtime_checkable

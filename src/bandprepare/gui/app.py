@@ -408,7 +408,12 @@ class MainWindow(QMainWindow):
             lines.append("")
         for info in models.values():
             desc = self._i18n.pick(info.description) if info.description else ""
-            lines.append(f"• {info.display}: {desc}" if desc else f"• {info.display}")
+            # First-run download size — language-neutral, appended so each model's
+            # weight footprint sits next to its description (the general blurb above
+            # explains the download happens once).
+            size = f" (≈{info.download_mb} MB)" if info.download_mb else ""
+            head = f"• {info.display}: {desc}" if desc else f"• {info.display}"
+            lines.append(head + size)
         return "\n".join(lines)
 
     # ---- UI construction ----------------------------------------------------
