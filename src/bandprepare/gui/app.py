@@ -1,8 +1,9 @@
 """Main window, Options builder, and ``main()`` entry point.
 
-UI strings are bilingual (Korean / English) to match the rest of the project.
-The window only gathers state and displays progress; all audio work happens in
-:mod:`bandprepare.gui.worker` on a background thread.
+The UI is Korean by default; the user can switch to English from the Settings
+menu (see :mod:`bandprepare.gui.i18n`). The window only gathers state and
+displays progress; all audio work happens in :mod:`bandprepare.gui.worker` on a
+background thread.
 """
 
 from __future__ import annotations
@@ -12,15 +13,17 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QThread, QUrl
+from PySide6.QtGui import QActionGroup, QColor, QDesktopServices, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -30,6 +33,9 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QRadioButton,
+    QScrollArea,
+    QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -42,29 +48,135 @@ from ..cli import default_output_dir
 from ..device import VALID_CHOICES
 from ..pipeline import Options
 from ..separation import registry
+from .i18n import LANGUAGES, Translator
 from .worker import Worker
 
 # Audio extensions accepted via drag-and-drop / file dialog. Decoding ultimately
 # relies on ffmpeg for compressed formats; SUPPORTED_FORMATS covers outputs.
 _AUDIO_EXTS = (".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".aiff", ".aif")
+# Comma-separated, dot-less list for the "입력 파일" help (e.g. "wav, mp3, …").
+_AUDIO_EXTS_LABEL = ", ".join(ext.lstrip(".") for ext in _AUDIO_EXTS)
 
 
-def _desc_label(text: str) -> QLabel:
-    """Subdued helper text shown under a control."""
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setStyleSheet("color: palette(mid); font-size: 11px;")
-    return label
+# Small "info" glyph shown to the LEFT of a heading/label; click it to reveal
+# that section's description (see _HelpButton).
+_INFO_MARK = "ⓘ"
+
+# Gap between a label's ⓘ slot and its text (see _labeled). Body rows are
+# indented by (slot width + this) so their content lines up under the label text.
+_LABEL_SLOT_GAP = 4
+
+# Each section is drawn as a distinct card: a base-coloured panel with a rounded
+# border, so it stands out from the window background. Palette roles keep it
+# theme-aware (light/dark). Applied to the group boxes only, so their child
+# widgets sit transparently on top.
+_SECTION_QSS = (
+    "QGroupBox {"
+    " background-color: palette(base);"
+    " border: 1px solid palette(mid);"
+    " border-radius: 6px;"
+    "}"
+)
 
 
 def _tip(text: str) -> str:
-    """A word-wrapping tooltip string from a bilingual ``"KO / EN"`` source.
+    """Wrap help text as rich text so Qt word-wraps it and honours line breaks.
 
-    Qt does NOT wrap plain-text tooltips, so a long one runs off-screen and gets
-    clipped. Wrapping the text as rich text (any HTML tag) makes Qt word-wrap it;
-    we also split the Korean / English halves onto separate lines for legibility.
+    Qt does NOT wrap plain-text tooltips, so a long one gets clipped. Wrapping
+    it as rich text (any HTML tag) makes Qt word-wrap it; newlines become
+    ``<br>`` so multi-line help (e.g. a per-model list) renders as separate
+    lines. ``text`` is already a single language (the split happens upstream).
     """
-    return "<div>" + html.escape(text).replace(" / ", "<br>") + "</div>"
+    return "<div>" + html.escape(text).replace("\n", "<br>") + "</div>"
+
+
+class _HelpButton(QToolButton):
+    """A small ``ⓘ`` button that reveals its help text on click, not hover.
+
+    Clicking pops the description as a tooltip anchored just under the icon; it
+    stays while the pointer is over the icon and dismisses when it leaves. The
+    help text comes from ``help_provider()``, evaluated at click time, so it
+    always reflects the current language and UI state (e.g. input mode).
+    """
+
+    def __init__(self, help_provider=None) -> None:
+        super().__init__()
+        self.setText(_INFO_MARK)
+        self.setAutoRaise(True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Bigger, bold and in the full text colour so the click-for-help icon
+        # actually stands out (the subdued grey was easy to miss).
+        self.setStyleSheet(
+            "QToolButton { border: none; color: palette(text);"
+            " font-size: 16px; font-weight: bold; }"
+        )
+        self._help_provider = help_provider or (lambda: "")
+        self.clicked.connect(self._reveal)
+
+    @property
+    def _help(self) -> str:
+        """Current help text (evaluated live); handy for introspection/tests."""
+        return self._help_provider()
+
+    def _reveal(self) -> None:
+        # Anchor under the icon; the rect keeps it up while the pointer stays on
+        # the button so a click reliably shows it (a hover tip would need hover).
+        QToolTip.showText(
+            self.mapToGlobal(QPoint(0, self.height())),
+            _tip(self._help_provider()),
+            self,
+            self.rect(),
+        )
+
+
+class _ToggleSwitch(QAbstractButton):
+    """A small iOS-style on/off switch used to enable/disable a section.
+
+    A drop-in for the section-gate ``QCheckBox``: being a checkable
+    ``QAbstractButton`` it exposes the same ``toggled`` / ``isChecked`` /
+    ``setChecked`` API, so callers and tests are unchanged. It just paints a
+    rounded track + knob — off is grey with the knob left, on uses the palette
+    highlight with the knob right — which reads as on/off far more clearly than
+    a bare checkbox.
+    """
+
+    _TRACK_W = 40
+    _TRACK_H = 22
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.toggled.connect(self.update)  # repaint when the state flips
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._TRACK_W, self._TRACK_H)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.isEnabled():
+            p.setOpacity(0.4)
+
+        w, h = self._TRACK_W, self._TRACK_H
+        x = (self.width() - w) / 2.0
+        y = (self.height() - h) / 2.0
+        radius = h / 2.0
+        pal = self.palette()
+        on = self.isChecked()
+
+        track = pal.color(QPalette.ColorRole.Highlight if on else QPalette.ColorRole.Mid)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(track)
+        p.drawRoundedRect(QRectF(x, y, w, h), radius, radius)
+
+        margin = 2.0
+        knob_d = h - 2 * margin
+        knob_x = x + w - knob_d - margin if on else x + margin
+        p.setBrush(QColor("white"))
+        p.drawEllipse(QRectF(knob_x, y + margin, knob_d, knob_d))
 
 
 def build_options(
@@ -112,8 +224,13 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("BandPrepare — 악기 분리 / Instrument separation")
         self.setAcceptDrops(True)
+
+        self._i18n = Translator.load()
+        # (setter, key) pairs re-applied on every language change; each entry is
+        # a widget's text setter bound to a string key in the translation table.
+        # (ⓘ help buttons need no registration — they read their text live.)
+        self._translatables: list[tuple] = []
 
         self._thread: QThread | None = None
         self._worker: Worker | None = None
@@ -121,28 +238,209 @@ class MainWindow(QMainWindow):
         self._stem_checks: dict[str, QCheckBox] = {}
         self._minus_checks: dict[str, QCheckBox] = {}
 
+        self._tr(self.setWindowTitle, "window_title")
+        self._build_menu()
         self._build_ui()
         self._populate_models()
         self._rebuild_stem_widgets()
         self._update_drum_controls_enabled()
         self._on_input_mode_changed()  # set initial file/URL row visibility
 
+    # ---- translation --------------------------------------------------------
+
+    def _tr(self, setter, key: str) -> None:
+        """Register a text setter + key, and apply it now in the active language.
+
+        Every static piece of UI text goes through here so a single
+        :meth:`_retranslate` pass can switch the whole window's language.
+        """
+        self._translatables.append((setter, key))
+        setter(self._i18n.t(key))
+
+    def _retranslate(self) -> None:
+        """Re-apply every registered string in the currently active language."""
+        for setter, key in self._translatables:
+            setter(self._i18n.t(key))
+
+    def _set_language(self, lang: str) -> None:
+        if self._i18n.set_lang(lang):
+            self._i18n.save()
+            self._retranslate()
+
+    def _build_menu(self) -> None:
+        settings_menu = self.menuBar().addMenu("")
+        self._tr(settings_menu.setTitle, "menu_settings")
+        lang_menu = settings_menu.addMenu("")
+        self._tr(lang_menu.setTitle, "menu_language")
+
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        for code, endonym in LANGUAGES:
+            action = lang_menu.addAction(endonym)  # endonym shown as-is
+            action.setCheckable(True)
+            action.setChecked(code == self._i18n.lang)
+            action.triggered.connect(lambda _checked, c=code: self._set_language(c))
+            group.addAction(action)
+
+    @staticmethod
+    def _left_form(parent: QWidget | None = None) -> QFormLayout:
+        """A QFormLayout with LEFT-aligned labels (macOS defaults to right).
+
+        Left alignment lines the labels up by their left edge; the field column
+        still starts at one shared x (label-column width), so every row's input
+        begins at the same position regardless of label length.
+        """
+        form = QFormLayout(parent) if parent is not None else QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        return form
+
+    def _help_button(self, builder) -> _HelpButton:
+        """A click-to-reveal ``ⓘ`` button; ``builder()`` yields its help live.
+
+        Fixed to the shared slot width so real ⓘ icons and blank spacers line up
+        in one column (see :meth:`_labeled`).
+        """
+        btn = _HelpButton(builder)
+        btn.setFixedWidth(self._info_slot_w)
+        return btn
+
+    def _labeled(self, label_key: str, help_builder=None) -> QWidget:
+        """A label with a leading fixed-width ``ⓘ`` slot: ``[ⓘ|blank] label``.
+
+        The slot holds the click-to-reveal ⓘ button when ``help_builder`` is
+        given, else an equal-width blank spacer. That keeps every label's TEXT
+        aligned in one column — whether or not the row has help — while the ⓘ
+        icons form their own column to the left. Text (and help) track language.
+        """
+        container = QWidget()
+        row = QHBoxLayout(container)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(_LABEL_SLOT_GAP)
+        if help_builder is not None:
+            slot: QWidget = self._help_button(help_builder)
+        else:
+            slot = QWidget()
+            slot.setFixedWidth(self._info_slot_w)
+        row.addWidget(slot)
+        label = QLabel()
+        self._tr(label.setText, label_key)
+        row.addWidget(label)
+        return container
+
+    def _check_option(self, text_key: str, help_builder=None):
+        """A checkbox option row: ``[ⓘ|blank] text ☐``.
+
+        The check indicator sits to the RIGHT of its text (RightToLeft on the
+        box), the text lines up under the label-text column (past a leading ⓘ
+        slot), and an optional click-``ⓘ`` in that slot shows a description.
+        Returns ``(container_widget, checkbox)``.
+        """
+        container = QWidget()
+        row = QHBoxLayout(container)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(_LABEL_SLOT_GAP)
+        if help_builder is not None:
+            slot: QWidget = self._help_button(help_builder)
+        else:
+            slot = QWidget()
+            slot.setFixedWidth(self._info_slot_w)
+        row.addWidget(slot)
+        check = QCheckBox()
+        check.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # box right of text
+        self._tr(check.setText, text_key)
+        row.addWidget(check)
+        row.addStretch(1)
+        return container, check
+
+    def _section_header(
+        self, group_layout: QVBoxLayout, title_key: str, *, help_builder=None, gated=False
+    ):
+        """One consistent header for EVERY section, placed inside the group box.
+
+        Layout: ``[ⓘ|blank] title [checkbox?] …`` — a reserved ⓘ slot (real icon
+        when ``help_builder`` is given, else a blank spacer), a bold title, and
+        (for a ``gated`` section) an enable checkbox directly to the title's
+        right. Using this everywhere makes all headers share one font, one left
+        position and one background — instead of some using the native QGroupBox
+        frame title (smaller, on the border) and others an inline label. Returns
+        the gating checkbox when ``gated``, else ``None``.
+
+        A horizontal rule is added right below the header to separate it from
+        the body content the caller adds next.
+        """
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.setSpacing(4)
+        if help_builder is not None:
+            slot: QWidget = self._help_button(help_builder)
+        else:
+            slot = QWidget()
+            slot.setFixedWidth(self._info_slot_w)
+        header.addWidget(slot)
+        title = QLabel()
+        title.setStyleSheet("font-weight: bold;")
+        self._tr(title.setText, title_key)
+        header.addWidget(title)
+        check = None
+        if gated:
+            check = _ToggleSwitch()  # clearer on/off affordance than a checkbox
+            header.addWidget(check)
+        header.addStretch(1)  # keep the header items grouped at the left
+        group_layout.addLayout(header)
+
+        rule = QFrame()
+        rule.setFrameShape(QFrame.Shape.HLine)
+        rule.setFrameShadow(QFrame.Shadow.Sunken)
+        group_layout.addWidget(rule)
+        return check
+
+    def _model_help(self, general_key: str | None, models: dict) -> str:
+        """Help text listing each model + its (language-split) description.
+
+        Optionally prefixed by a general blurb (``general_key``). Used for the
+        ``ⓘ`` next to a model selector so the per-model notes are one click away
+        without opening the dropdown.
+        """
+        lines: list[str] = []
+        if general_key:
+            lines.append(self._i18n.t(general_key))
+            lines.append("")
+        for info in models.values():
+            desc = self._i18n.pick(info.description) if info.description else ""
+            lines.append(f"• {info.display}: {desc}" if desc else f"• {info.display}")
+        return "\n".join(lines)
+
     # ---- UI construction ----------------------------------------------------
 
     def _build_ui(self) -> None:
         central = QWidget()
         root = QVBoxLayout(central)
+        root.setSpacing(10)  # a little air between the section cards
+        # Give every section card its distinct background + border (see QSS). The
+        # rule targets QGroupBox only, so child widgets stay transparent on top.
+        central.setStyleSheet(_SECTION_QSS)
+        # Shared width for the leading ⓘ slot on every label (real icon or blank
+        # spacer), measured from a probe so label texts align in one column.
+        self._info_slot_w = _HelpButton().sizeHint().width()
+        # Left indent for body rows (checkboxes) so their content lines up under
+        # the label-text column, past the ⓘ slot — not under the ⓘ icons.
+        self._body_indent = self._info_slot_w + _LABEL_SLOT_GAP
 
         # --- 입출력 파일 / Input & output files -------------------------------
-        # "&&" → literal "&" (a single "&" marks a mnemonic in Qt titles).
-        io_group = QGroupBox("입출력 파일 / Input && output files")
-        self._io_form = io_form = QFormLayout(io_group)
+        io_group = QGroupBox()
+        io_outer = QVBoxLayout(io_group)
+        self._section_header(io_outer, "io_group")
+        self._io_form = io_form = self._left_form()
+        io_outer.addLayout(io_form)
 
         # Input source is file XOR URL: a pair of radios picks one mode and the
         # other mode's row is hidden, so only the active input is ever filled.
-        self._file_radio = QRadioButton("파일 / File")
-        self._url_radio = QRadioButton("유튜브 링크 / YouTube link")
-        self._file_radio.setChecked(True)
+        self._file_radio = QRadioButton()
+        self._url_radio = QRadioButton()
+        self._tr(self._file_radio.setText, "file_radio")
+        self._tr(self._url_radio.setText, "url_radio")
+        self._url_radio.setChecked(True)  # YouTube link is the default input mode
         self._input_mode = QButtonGroup(self)
         self._input_mode.addButton(self._file_radio)
         self._input_mode.addButton(self._url_radio)
@@ -151,132 +449,167 @@ class MainWindow(QMainWindow):
         mode_row.addWidget(self._file_radio)
         mode_row.addWidget(self._url_radio)
         mode_row.addStretch(1)
-        io_form.addRow("입력 방식 / Input", mode_row)
+        io_form.addRow(self._labeled("input_mode"), mode_row)
 
         self._input_edit = QLineEdit()
-        self._input_edit.setPlaceholderText(
-            "오디오 파일을 여기로 끌어다 놓거나 선택하세요 / "
-            "Drag an audio file here or choose one"
-        )
+        self._tr(self._input_edit.setPlaceholderText, "input_empty")
         self._input_edit.setReadOnly(True)
-        choose_file = QPushButton("파일 선택 / Choose file…")
+        choose_file = QPushButton()
+        self._tr(choose_file.setText, "choose_file")
         choose_file.clicked.connect(self._choose_file)
         self._file_row = in_row = QHBoxLayout()
         in_row.addWidget(self._input_edit, 1)
         in_row.addWidget(choose_file)
-        io_form.addRow("입력 파일 / Input file", in_row)
+        io_form.addRow(
+            self._labeled(
+                "input_file",
+                lambda: (
+                    f"{self._i18n.t('input_ph')}\n\n"
+                    f"{self._i18n.t('input_formats')}: {_AUDIO_EXTS_LABEL}"
+                ),
+            ),
+            in_row,
+        )
 
         # YouTube / URL input. Shown only in URL mode; the worker downloads the
-        # audio first, then runs the normal pipeline over the saved file.
+        # audio first, then runs the normal pipeline over the saved file. The
+        # download/output-folder behaviour is explained in the label's tooltip.
         self._url_edit = QLineEdit()
-        self._url_edit.setPlaceholderText(
-            "유튜브 등 링크를 붙여넣기 / Paste a YouTube (or other) link"
+        self._tr(self._url_edit.setPlaceholderText, "url_ph")
+        io_form.addRow(
+            self._labeled("url_label", lambda: self._i18n.t("url_hint")),
+            self._url_edit,
         )
-        io_form.addRow("유튜브 링크 / YouTube link", self._url_edit)
-        self._url_hint = _desc_label(
-            "링크를 입력하면 음원을 자동으로 받아 처리합니다. 출력 폴더를 비워 두면 "
-            "실행 파일 옆 BandPrepareOutput/<제목> 에 저장됩니다. / "
-            "Audio is fetched automatically; an empty output folder → "
-            "BandPrepareOutput/<title> next to the executable."
-        )
-        io_form.addRow("", self._url_hint)
 
-        # Placeholder is set per input mode in _on_input_mode_changed() since the
-        # empty-output default differs (next to the file vs. next to the exe).
         self._output_edit = QLineEdit()
-        choose_folder = QPushButton("폴더 선택 / Choose folder…")
+        self._tr(self._output_edit.setPlaceholderText, "output_empty")
+        choose_folder = QPushButton()
+        self._tr(choose_folder.setText, "choose_folder")
         choose_folder.clicked.connect(self._choose_folder)
         out_row = QHBoxLayout()
         out_row.addWidget(self._output_edit, 1)
         out_row.addWidget(choose_folder)
-        io_form.addRow("출력 폴더 / Output folder", out_row)
+        # The ⓘ help is mode-dependent (empty-output default differs by mode); the
+        # builder reads the current mode at click time.
+        io_form.addRow(
+            self._labeled(
+                "output_folder",
+                lambda: self._i18n.t(
+                    "out_ph_file" if self._file_radio.isChecked() else "out_ph_url"
+                ),
+            ),
+            out_row,
+        )
 
         self._fmt_combo = QComboBox()
         self._fmt_combo.addItems(list(audio.SUPPORTED_FORMATS))
-        io_form.addRow("출력 포맷 / Output format", self._fmt_combo)
+        io_form.addRow(self._labeled("output_format"), self._fmt_combo)
         root.addWidget(io_group)
 
         # --- 스템 모델 / Stem model -------------------------------------------
-        stem_group = QGroupBox("스템 모델 / Stem model")
+        stem_group = QGroupBox()
         stem_box = QVBoxLayout(stem_group)
-        stem_form = QFormLayout()
+        self._section_header(stem_box, "stem_group")
+        stem_form = self._left_form()
         self._stem_combo = QComboBox()
         self._stem_combo.currentIndexChanged.connect(self._on_stem_model_changed)
-        stem_form.addRow("악기 모델 / Stem model", self._stem_combo)
+        stem_form.addRow(
+            self._labeled(
+                "stem_model",
+                lambda: self._model_help("stem_model_desc", registry.STEM_MODELS),
+            ),
+            self._stem_combo,
+        )
         stem_box.addLayout(stem_form)
-        stem_box.addWidget(_desc_label(
-            "입력 파일을 악기별 스템으로 분리할 때 사용하는 모델입니다. / "
-            "Model used to separate the input file into instrument stems."
-        ))
-        stem_box.addWidget(QLabel("저장할 스템 / Stems to keep"))
+        stem_box.addWidget(
+            self._labeled("stems_to_keep", lambda: self._i18n.t("stems_to_keep_desc"))
+        )
         self._stems_layout = QHBoxLayout()
+        self._stems_layout.setContentsMargins(self._body_indent, 0, 0, 0)
         stem_box.addLayout(self._stems_layout)
-        stem_box.addWidget(_desc_label(
-            "입력 파일에서 선택한 스템을 분리한 음원을 각각 생성합니다. / "
-            "Creates a separate audio file for each selected stem."
-        ))
         root.addWidget(stem_group)
 
         # --- 마이너스원 / Mix-minus -------------------------------------------
-        # Checkable group: sub-options are only selectable while the title
-        # checkbox is on; unchecked means "no mix-minus output".
-        self._minus_group = QGroupBox(
-            "마이너스원 (빼낼 스템) / Mix-minus (stems to remove)"
-        )
-        self._minus_group.setCheckable(True)
-        self._minus_group.setChecked(False)
+        # Gated section: the header checkbox (right side) turns it on; the body
+        # is only enabled while it's checked. Unchecked → "no mix-minus output".
+        self._minus_group = QGroupBox()
         minus_box = QVBoxLayout(self._minus_group)
-        self._minus_layout = QHBoxLayout()
-        minus_box.addLayout(self._minus_layout)
-        minus_box.addWidget(_desc_label(
-            "선택한 스템을 제외하고 믹스한 새로운 음원을 생성합니다. / "
-            "Creates a new mix with the selected stems removed."
-        ))
+        self._minus_check = self._section_header(
+            minus_box,
+            "minus_group",
+            help_builder=lambda: f'{self._i18n.t("minus_desc")}\n\n{self._i18n.t("minus_tip")}',
+            gated=True,
+        )
+        self._minus_body = QWidget()
+        self._minus_layout = QHBoxLayout(self._minus_body)
+        self._minus_layout.setContentsMargins(self._body_indent, 0, 0, 0)
+        minus_box.addWidget(self._minus_body)
+        self._minus_check.toggled.connect(self._minus_body.setEnabled)
+        self._minus_body.setEnabled(False)  # matches the unchecked default
         root.addWidget(self._minus_group)
 
         # --- 드럼 분리 / Drum split -------------------------------------------
-        # Checkable group: drum model + keep-drums are only selectable while
-        # drum split is on; turning it on auto-checks keep-drums (see toggled).
-        self._drum_group = QGroupBox("드럼 분리 / Drum split")
-        self._drum_group.setCheckable(True)
-        self._drum_group.setChecked(False)
-        self._drum_group.toggled.connect(self._on_drum_split_toggled)
+        # Gated section: drum model + keep-drums live in the body, enabled only
+        # while the header checkbox is on; turning it on auto-checks keep-drums.
+        self._drum_group = QGroupBox()
         drum_box = QVBoxLayout(self._drum_group)
-        drum_form = QFormLayout()
-        self._drum_combo = QComboBox()
-        self._drum_combo.currentIndexChanged.connect(
-            lambda: self._refresh_combo_tip(self._drum_combo)
+        self._drum_check = self._section_header(
+            drum_box,
+            "drum_group",
+            help_builder=lambda: self._i18n.t("drum_desc"),
+            gated=True,
         )
-        drum_form.addRow("드럼 모델 / Drum model", self._drum_combo)
-        drum_box.addLayout(drum_form)
-        drum_box.addWidget(_desc_label(
-            "드럼 스템을 킥/스네어 등 조각으로 나눕니다. 드럼 분리를 선택한 경우에만 사용됩니다. / "
-            "Splits the drums stem into kit pieces; used only when drum split is enabled."
-        ))
-        self._keep_drums_check = QCheckBox("드럼 스템 유지 / Keep drums stem")
+        self._drum_check.toggled.connect(self._on_drum_split_toggled)
+        self._drum_body = QWidget()
+        drum_body_box = QVBoxLayout(self._drum_body)
+        drum_body_box.setContentsMargins(0, 0, 0, 0)
+        drum_form = self._left_form()
+        self._drum_combo = QComboBox()
+        drum_form.addRow(
+            self._labeled(
+                "drum_model", lambda: self._model_help(None, registry.DRUM_MODELS)
+            ),
+            self._drum_combo,
+        )
+        drum_body_box.addLayout(drum_form)
+        keep_container, self._keep_drums_check = self._check_option("keep_drums")
         self._keep_drums_check.setChecked(True)
-        drum_box.addWidget(self._keep_drums_check)
+        drum_body_box.addWidget(keep_container)
+        drum_box.addWidget(self._drum_body)
+        self._drum_check.toggled.connect(self._drum_body.setEnabled)
+        self._drum_body.setEnabled(False)  # matches the unchecked default
         root.addWidget(self._drum_group)
 
         # --- 기타 / Other -------------------------------------------------------
-        other_group = QGroupBox("기타 / Other")
-        other_row = QHBoxLayout(other_group)
-        other_row.addWidget(QLabel("장치 / Device"))
+        other_group = QGroupBox()
+        other_outer = QVBoxLayout(other_group)
+        self._section_header(other_outer, "other_group")
+
+        # Device as a form row so its label lines up with the other sections.
+        other_form = self._left_form()
         self._device_combo = QComboBox()
         self._device_combo.addItems(list(VALID_CHOICES))
-        other_row.addWidget(self._device_combo)
-        self._overwrite_check = QCheckBox("덮어쓰기 / Overwrite")
-        self._verbose_check = QCheckBox("자세히 / Verbose")
-        other_row.addWidget(self._overwrite_check)
-        other_row.addWidget(self._verbose_check)
-        other_row.addStretch(1)
+        other_form.addRow(self._labeled("device"), self._device_combo)
+        other_outer.addLayout(other_form)
+
+        # Overwrite / verbose: one per line, each with a click-ⓘ describing it.
+        ow_container, self._overwrite_check = self._check_option(
+            "overwrite", lambda: self._i18n.t("overwrite_tip")
+        )
+        other_outer.addWidget(ow_container)
+        vb_container, self._verbose_check = self._check_option(
+            "verbose", lambda: self._i18n.t("verbose_tip")
+        )
+        other_outer.addWidget(vb_container)
         root.addWidget(other_group)
 
         # Run + open-output buttons.
         action_row = QHBoxLayout()
-        self._run_btn = QPushButton("분리 시작 / Run")
+        self._run_btn = QPushButton()
+        self._tr(self._run_btn.setText, "run")
         self._run_btn.clicked.connect(self._on_run)
-        self._open_btn = QPushButton("출력 폴더 열기 / Open output folder")
+        self._open_btn = QPushButton()
+        self._tr(self._open_btn.setText, "open_output")
         self._open_btn.setEnabled(False)
         self._open_btn.clicked.connect(self._open_output)
         action_row.addWidget(self._run_btn)
@@ -290,42 +623,50 @@ class MainWindow(QMainWindow):
 
         self._log = QPlainTextEdit()
         self._log.setReadOnly(True)
+        self._log.setMinimumHeight(120)
         root.addWidget(self._log, 1)
 
-        self.setCentralWidget(central)
-        self.resize(700, 860)
+        # Wrap everything in a vertical scroll area so a short window (or one
+        # taller than the screen) can still reach the progress bar + log at the
+        # bottom. widgetResizable keeps the content at the viewport width, so it
+        # only ever scrolls vertically.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # Always show the vertical scrollbar so users can tell there's more
+        # content below. AlwaysOn alone isn't enough on macOS (its native overlay
+        # bar stays translucent until you scroll), so style it into a solid,
+        # always-visible bar with QSS. The selector only touches the scrollbar.
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        scroll.setStyleSheet(
+            "QScrollBar:vertical { width: 14px; margin: 0px;"
+            " background: palette(alternate-base); }"
+            "QScrollBar::handle:vertical { background: palette(mid);"
+            " min-height: 40px; border-radius: 5px; margin: 2px; }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical"
+            " { background: transparent; }"
+        )
+        scroll.setWidget(central)
+        self.setCentralWidget(scroll)
+        self.setMinimumSize(520, 400)
+        self.resize(700, 820)
 
     def _populate_models(self) -> None:
-        # Each model's description rides along as the item's tooltip (shown on
-        # hover in the dropdown) and is mirrored onto the collapsed combo box.
-        for i, info in enumerate(registry.STEM_MODELS.values()):
+        # Items carry the model id as data; per-model descriptions live in the
+        # click-ⓘ next to each selector, so the combos carry no hover tooltips.
+        for info in registry.STEM_MODELS.values():
             self._stem_combo.addItem(info.display, info.id)
-            if info.description:
-                self._stem_combo.setItemData(
-                    i, _tip(info.description), Qt.ItemDataRole.ToolTipRole
-                )
         idx = self._stem_combo.findData(registry.DEFAULT_STEM_MODEL)
         if idx >= 0:
             self._stem_combo.setCurrentIndex(idx)
 
-        for i, info in enumerate(registry.DRUM_MODELS.values()):
+        for info in registry.DRUM_MODELS.values():
             self._drum_combo.addItem(info.display, info.id)
-            if info.description:
-                self._drum_combo.setItemData(
-                    i, _tip(info.description), Qt.ItemDataRole.ToolTipRole
-                )
         idx = self._drum_combo.findData(registry.DEFAULT_DRUM_MODEL)
         if idx >= 0:
             self._drum_combo.setCurrentIndex(idx)
-
-        self._refresh_combo_tip(self._stem_combo)
-        self._refresh_combo_tip(self._drum_combo)
-
-    def _refresh_combo_tip(self, combo: QComboBox) -> None:
-        """Mirror the selected item's tooltip onto the collapsed combo box."""
-        combo.setToolTip(
-            combo.itemData(combo.currentIndex(), Qt.ItemDataRole.ToolTipRole) or ""
-        )
 
     # ---- dynamic stem / minus widgets --------------------------------------
 
@@ -350,16 +691,14 @@ class MainWindow(QMainWindow):
 
         for name in stems:
             keep = QCheckBox(name)
+            keep.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # box right of text
             keep.setChecked(True)  # keep all stems by default
             self._stems_layout.addWidget(keep)
             self._stem_checks[name] = keep
 
             minus = QCheckBox(name)
+            minus.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
             minus.setChecked(False)  # remove nothing by default
-            minus.setToolTip(_tip(
-                "본인이 연주(또는 노래)할 파트를 체크하면 그 파트가 빠진 반주가 "
-                "생깁니다 / Check the part you'll play/sing to remove it from the mix"
-            ))
             self._minus_layout.addWidget(minus)
             self._minus_checks[name] = minus
 
@@ -369,7 +708,6 @@ class MainWindow(QMainWindow):
     def _on_stem_model_changed(self) -> None:
         self._rebuild_stem_widgets()
         self._update_drum_controls_enabled()
-        self._refresh_combo_tip(self._stem_combo)
 
     def _model_has_drums(self) -> bool:
         return "drums" in registry.resolve_stem(self._current_stem_id()).output_stems
@@ -387,18 +725,19 @@ class MainWindow(QMainWindow):
 
     def _choose_file(self) -> None:
         pattern = " ".join(f"*{ext}" for ext in _AUDIO_EXTS)
+        t = self._i18n.t
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "오디오 파일 선택 / Choose audio file",
+            t("dlg_choose_audio"),
             "",
-            f"오디오 / Audio ({pattern});;모든 파일 / All files (*)",
+            f"{t('filter_audio')} ({pattern});;{t('filter_all')} (*)",
         )
         if path:
             self._set_input(path)
 
     def _choose_folder(self) -> None:
         path = QFileDialog.getExistingDirectory(
-            self, "출력 폴더 선택 / Choose output folder"
+            self, self._i18n.t("dlg_choose_output")
         )
         if path:
             self._output_edit.setText(path)
@@ -416,14 +755,6 @@ class MainWindow(QMainWindow):
         file_mode = self._file_radio.isChecked()
         self._io_form.setRowVisible(self._file_row, file_mode)
         self._io_form.setRowVisible(self._url_edit, not file_mode)
-        self._io_form.setRowVisible(self._url_hint, not file_mode)
-        self._output_edit.setPlaceholderText(
-            "비워 두면 입력 파일 옆 BandPrepareOutput/<곡이름> / "
-            "Empty → BandPrepareOutput/<name> next to the input file"
-            if file_mode else
-            "비워 두면 실행 파일 옆 BandPrepareOutput/<제목> / "
-            "Empty → BandPrepareOutput/<title> next to the executable"
-        )
         if file_mode:
             self._url_edit.clear()
         else:
@@ -464,25 +795,19 @@ class MainWindow(QMainWindow):
         url_text = self._url_edit.text().strip() if url_mode else ""
         input_text = self._input_edit.text().strip() if not url_mode else ""
         if url_mode and not url_text:
-            self._append_log(
-                "유튜브/URL 링크를 먼저 입력하세요. / Please paste a URL first."
-            )
+            self._append_log(self._i18n.t("msg_need_url"))
             return None
         if not url_mode and not input_text:
-            self._append_log(
-                "입력 파일을 먼저 선택하세요. / Please choose an input file first."
-            )
+            self._append_log(self._i18n.t("msg_need_file"))
             return None
 
         stems = [name for name, cb in self._stem_checks.items() if cb.isChecked()]
         if not stems:
-            self._append_log(
-                "최소 한 개의 스템을 선택하세요. / Select at least one stem."
-            )
+            self._append_log(self._i18n.t("msg_need_stem"))
             return None
-        # Mix-minus only applies while its group toggle is on.
+        # Mix-minus only applies while its section toggle is on.
         minus: list[str] = []
-        if self._minus_group.isChecked():
+        if self._minus_check.isChecked():
             minus = [name for name, cb in self._minus_checks.items() if cb.isChecked()]
 
         output_text = self._output_edit.text().strip()
@@ -510,7 +835,7 @@ class MainWindow(QMainWindow):
             minus=minus,
             fmt=self._fmt_combo.currentText(),
             device_choice=self._device_combo.currentText(),
-            drum_split=self._drum_group.isChecked() and self._model_has_drums(),
+            drum_split=self._drum_check.isChecked() and self._model_has_drums(),
             keep_drums_stem=self._keep_drums_check.isChecked(),
             overwrite=self._overwrite_check.isChecked(),
             verbose=self._verbose_check.isChecked(),
@@ -554,19 +879,19 @@ class MainWindow(QMainWindow):
         # URL inputs only: the worker downloaded the audio and now knows the
         # per-song output folder — record it so "open output folder" works.
         self._last_output_dir = Path(output_dir)
-        self._append_log(f"출력 폴더 / output: {output_dir}")
+        self._append_log(f"{self._i18n.t('msg_output')}: {output_dir}")
 
     def _on_finished(self, rc: int) -> None:
         if rc == 0:
             self._progress.setValue(100)
-            self._append_log("완료 / done")
+            self._append_log(self._i18n.t("msg_done"))
             self._open_btn.setEnabled(self._last_output_dir is not None)
         else:
-            self._append_log(f"종료 코드 / exit code: {rc}")
+            self._append_log(f"{self._i18n.t('msg_exit_code')}: {rc}")
         self._teardown_thread()
 
     def _on_failed(self, message: str) -> None:
-        self._append_log(f"오류 / error: {message}")
+        self._append_log(f"{self._i18n.t('msg_error')}: {message}")
         self._teardown_thread()
 
     def _teardown_thread(self) -> None:
@@ -658,6 +983,9 @@ def main() -> int:
     # Stop tqdm's mp lock from spawning a duplicate (empty) GUI window.
     configure_multiprocessing()
     app = QApplication.instance() or QApplication(sys.argv)
+    # Names give QSettings (the UI-language preference) a stable on-disk home.
+    app.setOrganizationName("BandPrepare")
+    app.setApplicationName("BandPrepare")
     # Window/taskbar icon (Linux/Windows; the macOS Dock uses the .app's .icns).
     # Rendered from assets/icon.svg by packaging/make_icons.py; ships next to
     # this module in both the wheel and the frozen bundle.

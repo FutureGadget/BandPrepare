@@ -1,0 +1,205 @@
+"""GUI-only internationalization: the window's string table + language state.
+
+The window is **Korean by default**; the user picks a language from the
+Settings menu and the choice persists across launches (via :class:`QSettings`).
+
+This layer is deliberately GUI-only. The CLI and the model :mod:`registry`
+stay bilingual (``"KO / EN"``) as the project's single source of truth; where
+the GUI shows a registry string (e.g. a model's description tooltip) it splits
+out one language with :meth:`Translator.pick`.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QSettings
+
+# Supported UI languages, in menu display order. Endonyms are shown as-is in
+# the menu regardless of the active language (standard practice).
+LANGUAGES: tuple[tuple[str, str], ...] = (("ko", "한국어"), ("en", "English"))
+LANG_CODES: tuple[str, ...] = tuple(code for code, _ in LANGUAGES)
+DEFAULT_LANG = "ko"
+
+_SETTINGS_KEY = "ui/language"
+
+# String separator used by bilingual registry strings ("Korean / English").
+_BILINGUAL_SEP = " / "
+
+
+# Stable key -> {lang: text}. Keys never change; only the shown text does.
+# "&&" in a value is an escaped literal "&" for Qt titles/labels (a lone "&"
+# marks a keyboard mnemonic).
+_STRINGS: dict[str, dict[str, str]] = {
+    "window_title": {
+        "ko": "BandPrepare — 악기 분리",
+        "en": "BandPrepare — Instrument separation",
+    },
+    # --- menu ---
+    "menu_settings": {"ko": "설정", "en": "Settings"},
+    "menu_language": {"ko": "언어", "en": "Language"},
+    # --- input & output group ---
+    "io_group": {"ko": "입출력 파일", "en": "Input && output files"},
+    "input_mode": {"ko": "입력 방식", "en": "Input"},
+    "file_radio": {"ko": "파일", "en": "File"},
+    "url_radio": {"ko": "유튜브 링크", "en": "YouTube link"},
+    "input_file": {"ko": "입력 파일", "en": "Input file"},
+    # Short placeholder shown inside the (read-only) field; the full guidance is
+    # a wrapping description line below it (input_ph).
+    "input_empty": {"ko": "선택된 파일 없음", "en": "No file selected"},
+    "input_ph": {
+        "ko": "오디오 파일을 여기로 끌어다 놓거나 ‘파일 선택’을 누르세요",
+        "en": "Drag an audio file here, or click “Choose file”",
+    },
+    "input_formats": {"ko": "지원 형식", "en": "Supported formats"},
+    "choose_file": {"ko": "파일 선택…", "en": "Choose file…"},
+    "url_label": {"ko": "유튜브 링크", "en": "YouTube link"},
+    "url_ph": {
+        "ko": "유튜브 등 링크를 붙여넣기",
+        "en": "Paste a YouTube (or other) link",
+    },
+    "url_hint": {
+        "ko": (
+            "링크를 붙여넣으면 음원을 자동으로 받아 처리합니다. 유튜브뿐 아니라 "
+            "사운드클라우드·비메오·밴드캠프 등 yt-dlp가 지원하는 수많은 사이트의 "
+            "링크를 넣을 수 있습니다."
+        ),
+        "en": (
+            "Paste a link and the audio is fetched automatically. Not just "
+            "YouTube — SoundCloud, Vimeo, Bandcamp and the many other sites "
+            "yt-dlp supports work too."
+        ),
+    },
+    "output_folder": {"ko": "출력 폴더", "en": "Output folder"},
+    "choose_folder": {"ko": "폴더 선택…", "en": "Choose folder…"},
+    # Short placeholder; the mode-specific detail is a wrapping description line
+    # below the field (out_ph_file / out_ph_url).
+    "output_empty": {"ko": "선택 안 함", "en": "Not set"},
+    "out_ph_file": {
+        "ko": "비워 두면 입력 파일 옆 BandPrepareOutput/<곡이름> 에 저장됩니다.",
+        "en": "Leave empty to save next to the input file, in BandPrepareOutput/<name>.",
+    },
+    "out_ph_url": {
+        "ko": "비워 두면 실행 파일 옆 BandPrepareOutput/<제목> 에 저장됩니다.",
+        "en": "Leave empty to save next to the executable, in BandPrepareOutput/<title>.",
+    },
+    "output_format": {"ko": "출력 포맷", "en": "Output format"},
+    # --- stem model group ---
+    "stem_group": {"ko": "스템 모델", "en": "Stem model"},
+    "stem_model": {"ko": "악기 모델", "en": "Stem model"},
+    "stem_model_desc": {
+        "ko": "입력 파일을 악기별 스템으로 분리할 때 사용하는 모델입니다.",
+        "en": "Model used to separate the input file into instrument stems.",
+    },
+    "stems_to_keep": {"ko": "저장할 스템", "en": "Stems to keep"},
+    "stems_to_keep_desc": {
+        "ko": "입력 파일에서 선택한 스템을 분리한 음원을 각각 생성합니다.",
+        "en": "Creates a separate audio file for each selected stem.",
+    },
+    # --- mix-minus group ---
+    "minus_group": {
+        "ko": "특정 악기 제외 음원 생성",
+        "en": "Create a mix with chosen instruments removed",
+    },
+    "minus_desc": {
+        "ko": "선택한 스템을 제외하고 믹스한 새로운 음원을 생성합니다.",
+        "en": "Creates a new mix with the selected stems removed.",
+    },
+    "minus_tip": {
+        "ko": "본인이 연주(또는 노래)할 파트를 체크하면 그 파트가 빠진 반주가 생깁니다",
+        "en": "Check the part you'll play/sing to remove it from the mix",
+    },
+    # --- drum split group ---
+    "drum_group": {"ko": "드럼 분리", "en": "Drum split"},
+    "drum_model": {"ko": "드럼 모델", "en": "Drum model"},
+    "drum_desc": {
+        "ko": (
+            "드럼 스템을 킥/스네어 등 조각으로 나눕니다. "
+            "드럼 분리를 선택한 경우에만 사용됩니다."
+        ),
+        "en": (
+            "Splits the drums stem into kit pieces; "
+            "used only when drum split is enabled."
+        ),
+    },
+    "keep_drums": {"ko": "드럼 스템 유지", "en": "Keep drums stem"},
+    # --- other group ---
+    "other_group": {"ko": "기타", "en": "Other"},
+    "device": {"ko": "장치", "en": "Device"},
+    "overwrite": {"ko": "덮어쓰기", "en": "Overwrite"},
+    "overwrite_tip": {
+        "ko": "결과 폴더에 같은 이름의 파일이 이미 있으면 덮어씁니다. 끄면 기존 파일은 건너뜁니다.",
+        "en": "Overwrite output files that already exist; when off, existing files are skipped.",
+    },
+    "verbose": {"ko": "자세히", "en": "Verbose"},
+    "verbose_tip": {
+        "ko": "처리 과정을 더 자세한 로그로 표시합니다.",
+        "en": "Show more detailed processing logs.",
+    },
+    # --- actions ---
+    "run": {"ko": "분리 시작", "en": "Run"},
+    "open_output": {"ko": "출력 폴더 열기", "en": "Open output folder"},
+    # --- dialogs ---
+    "dlg_choose_audio": {"ko": "오디오 파일 선택", "en": "Choose audio file"},
+    "dlg_choose_output": {"ko": "출력 폴더 선택", "en": "Choose output folder"},
+    "filter_audio": {"ko": "오디오", "en": "Audio"},
+    "filter_all": {"ko": "모든 파일", "en": "All files"},
+    # --- log / status messages ---
+    "msg_need_url": {
+        "ko": "유튜브/URL 링크를 먼저 입력하세요.",
+        "en": "Please paste a URL first.",
+    },
+    "msg_need_file": {
+        "ko": "입력 파일을 먼저 선택하세요.",
+        "en": "Please choose an input file first.",
+    },
+    "msg_need_stem": {
+        "ko": "최소 한 개의 스템을 선택하세요.",
+        "en": "Select at least one stem.",
+    },
+    "msg_output": {"ko": "출력 폴더", "en": "output"},
+    "msg_done": {"ko": "완료", "en": "done"},
+    "msg_exit_code": {"ko": "종료 코드", "en": "exit code"},
+    "msg_error": {"ko": "오류", "en": "error"},
+}
+
+
+class Translator:
+    """Holds the active UI language and resolves keys to display strings."""
+
+    def __init__(self, lang: str = DEFAULT_LANG) -> None:
+        self.lang = lang if lang in LANG_CODES else DEFAULT_LANG
+
+    def t(self, key: str) -> str:
+        """Translate a string key; fall back to Korean, then the key itself."""
+        entry = _STRINGS.get(key)
+        if entry is None:
+            return key  # surface a missing key instead of raising
+        return entry.get(self.lang) or entry.get(DEFAULT_LANG) or key
+
+    def pick(self, bilingual: str) -> str:
+        """Pick one half out of a ``"Korean / English"`` registry string.
+
+        Splits on the FIRST ``" / "`` only, matching the project convention
+        (English halves may contain slashes, but never ``" / "``). A string
+        without the separator is returned unchanged.
+        """
+        ko, sep, en = bilingual.partition(_BILINGUAL_SEP)
+        if not sep:
+            return bilingual
+        return en if self.lang == "en" else ko
+
+    def set_lang(self, lang: str) -> bool:
+        """Switch language; return True if it actually changed."""
+        if lang not in LANG_CODES or lang == self.lang:
+            return False
+        self.lang = lang
+        return True
+
+    # ---- persistence (QSettings) -------------------------------------------
+
+    @classmethod
+    def load(cls) -> "Translator":
+        stored = QSettings().value(_SETTINGS_KEY, DEFAULT_LANG)
+        return cls(str(stored) if stored is not None else DEFAULT_LANG)
+
+    def save(self) -> None:
+        QSettings().setValue(_SETTINGS_KEY, self.lang)

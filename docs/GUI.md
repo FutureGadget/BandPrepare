@@ -67,6 +67,11 @@
 > 전체가 자동으로 비활성화됩니다. RoFormer 모델(`bs_roformer`/`mel_band_roformer`)은
 > **포터블 앱에 포함**되어 별도 설치 없이 바로 고를 수 있습니다.
 
+> 🌐 **언어 선택**: 기본 화면은 **한국어**입니다. 상단 메뉴 **설정 → 언어**에서 **한국어 /
+> English** 를 고르면 모든 메뉴·설명·툴팁이 그 언어로 바뀝니다. 선택은 저장되어 다음
+> 실행 때도 유지됩니다. / The UI is Korean by default; switch to English under
+> **Settings → Language** (the choice is remembered across launches).
+
 ---
 
 ## 옵션·모델은 CLI와 동일

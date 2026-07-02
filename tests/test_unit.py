@@ -599,16 +599,16 @@ def test_mainwindow_stem_checkboxes_and_drum_controls():
     # Mix-minus checkboxes mirror the stems; the group toggle starts off, which
     # disables its children.
     assert tuple(win._minus_checks) == default_stems
-    assert not win._minus_group.isChecked()
+    assert not win._minus_check.isChecked()
     assert not any(cb.isEnabled() for cb in win._minus_checks.values())
-    win._minus_group.setChecked(True)
+    win._minus_check.setChecked(True)
     assert all(cb.isEnabled() for cb in win._minus_checks.values())
     assert not any(cb.isChecked() for cb in win._minus_checks.values())
-    win._minus_group.setChecked(False)
+    win._minus_check.setChecked(False)
     # The default model has drums -> drum-split group enabled, but it starts
     # off, which disables its sub-options.
     assert win._drum_group.isEnabled()
-    assert not win._drum_group.isChecked()
+    assert not win._drum_check.isChecked()
     assert not win._drum_combo.isEnabled()
     assert not win._keep_drums_check.isEnabled()
 
@@ -631,7 +631,7 @@ def test_mainwindow_stem_checkboxes_and_drum_controls():
     assert "drums" in win._stem_checks
     assert win._drum_group.isEnabled()
     assert not win._drum_combo.isEnabled()
-    win._drum_group.setChecked(True)
+    win._drum_check.setChecked(True)
     assert win._drum_combo.isEnabled()
     assert win._keep_drums_check.isEnabled()
 
@@ -643,18 +643,18 @@ def test_mainwindow_drum_split_off_disables_children_and_autochecks_keep():
 
     win = MainWindow()
     # Drum split defaults off -> its sub-options start disabled.
-    assert not win._drum_group.isChecked()
+    assert not win._drum_check.isChecked()
     assert not win._drum_combo.isEnabled()
     assert not win._keep_drums_check.isEnabled()
     win._keep_drums_check.setChecked(False)
 
     # Turning drum split on enables the sub-options and auto-checks keep-drums.
-    win._drum_group.setChecked(True)
+    win._drum_check.setChecked(True)
     assert win._keep_drums_check.isChecked()
     assert win._drum_combo.isEnabled()
 
     # Turning it back off disables the sub-options again.
-    win._drum_group.setChecked(False)
+    win._drum_check.setChecked(False)
     assert not win._drum_combo.isEnabled()
     assert not win._keep_drums_check.isEnabled()
 
@@ -681,6 +681,7 @@ def test_mainwindow_minus_group_off_yields_no_minus():
     from bandprepare.gui.app import MainWindow
 
     win = MainWindow()
+    win._file_radio.setChecked(True)  # default input mode is now URL
     win._input_edit.setText("/music/song.mp3")
     # A stem checked while the group toggle is off must not produce a mix-minus.
     win._minus_checks["bass"].setChecked(True)
@@ -719,12 +720,13 @@ def test_mainwindow_collect_options_reads_widgets():
     from bandprepare.gui.app import MainWindow
 
     win = MainWindow()
+    win._file_radio.setChecked(True)  # default input mode is now URL
     win._input_edit.setText("/music/My Song.mp3")
     win._output_edit.setText("/out/My Song")
     # Keep only vocals; remove bass via mix-minus (group toggle must be on).
     for name, cb in win._stem_checks.items():
         cb.setChecked(name == "vocals")
-    win._minus_group.setChecked(True)
+    win._minus_check.setChecked(True)
     win._minus_checks["bass"].setChecked(True)
     win._fmt_combo.setCurrentText("mp3")
     win._device_combo.setCurrentText("cpu")
@@ -750,6 +752,7 @@ def test_mainwindow_collect_options_requires_input():
     from bandprepare.gui.app import MainWindow
 
     win = MainWindow()
+    win._file_radio.setChecked(True)  # default input mode is now URL
     win._input_edit.setText("")
     assert win._collect_options() is None
 
@@ -759,34 +762,36 @@ def test_mainwindow_collect_options_requires_input():
 # long bilingual strings run off-screen and clip.
 
 
-def test_mainwindow_model_combos_have_wrapping_item_tooltips():
+def test_mainwindow_model_descriptions_in_click_info_not_combo_hover():
     pytest.importorskip("PySide6")
     _qapp()
     from PySide6.QtCore import Qt
-    from bandprepare.gui.app import MainWindow
+    from bandprepare.gui.app import MainWindow, _HelpButton
 
     win = MainWindow()
+    # Combos are populated but carry NO hover tooltips — neither on the collapsed
+    # box nor on the dropdown items (per-model descriptions moved to the ⓘ).
     for combo in (win._stem_combo, win._drum_combo):
         assert combo.count() > 0
+        assert combo.toolTip() == ""
         for i in range(combo.count()):
-            tip = combo.itemData(i, Qt.ItemDataRole.ToolTipRole)
-            assert tip and tip.startswith("<div>")
-    # The collapsed combo mirrors the selected model's tooltip.
-    assert win._stem_combo.toolTip().startswith("<div>")
-    # Switching model updates the mirrored tooltip to that model's description.
-    win._stem_combo.setCurrentIndex(win._stem_combo.findData("mel_band_roformer"))
-    assert "보컬" in win._stem_combo.toolTip()
+            assert not combo.itemData(i, Qt.ItemDataRole.ToolTipRole)
+    # The per-model descriptions now live in the click-ⓘ next to the selector.
+    helps = " ".join(b._help for b in win.findChildren(_HelpButton))
+    assert "htdemucs_ft" in helps and "보컬" in helps
 
 
-def test_mainwindow_minus_checkboxes_have_wrapping_tooltip():
+def test_mainwindow_mixminus_help_includes_usage_hint():
     pytest.importorskip("PySide6")
     _qapp()
-    from bandprepare.gui.app import MainWindow
+    from bandprepare.gui.app import MainWindow, _HelpButton
 
     win = MainWindow()
-    assert win._minus_checks
-    for cb in win._minus_checks.values():
-        assert cb.toolTip().startswith("<div>")
+    # The "check the part you'll play" guidance now lives in the section's
+    # click-ⓘ help (not a per-checkbox hover tooltip).
+    buttons = win._minus_group.findChildren(_HelpButton)
+    assert buttons
+    assert "반주" in buttons[0]._help  # from the mix-minus usage hint
 
 
 # --- URL / YouTube input ---------------------------------------------------
