@@ -16,7 +16,7 @@
 
 ## ⚡ 한눈에 (TL;DR)
 
-**설치 없이** 포터블 앱을 받아 바로 씁니다 — Python·ffmpeg·torch·RoFormer 모델이 모두 들어 있습니다.
+**설치 없이** 포터블 앱을 받아 바로 씁니다 — Python·ffmpeg·torch와 RoFormer 등 분리 모델을 돌리는 데 필요한 것이 모두 들어 있습니다(**모델 가중치는 첫 실행 때 필요한 것만 자동 다운로드**).
 
 1. [Releases](../../releases)에서 내 OS에 맞는 파일을 받습니다.
    `macos-arm64`(애플 실리콘) · `macos-x86_64`(인텔 맥) · `linux-x86_64-cpu-only` · `windows-x86_64-cpu-only`
