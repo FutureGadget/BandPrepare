@@ -1058,7 +1058,7 @@ def _selftest(app: QApplication, ffmpeg_path: str | None) -> int:
 
     app.processEvents()
     for mod in ("torch", "torchaudio", "demucs", "soundfile", "imageio_ffmpeg",
-                "numpy", "yaml", "yt_dlp"):
+                "numpy", "yaml", "yt_dlp", "yt_dlp_ejs"):
         importlib.import_module(mod)
     # URL input (bandprepare/youtube.py): yt-dlp must import from the frozen
     # bundle and our detection helper must work without a display/network.
@@ -1096,10 +1096,18 @@ def _selftest(app: QApplication, ffmpeg_path: str | None) -> int:
     mp_guard = "ok" if (tqdm_lock is not None and not hasattr(tqdm_lock, "mp_lock")) else "off"
     import yt_dlp
 
+    # The bundled deno JS runtime must be wired onto PATH so yt-dlp can solve
+    # YouTube's JS challenges (with yt-dlp-ejs). In a real bundle this resolves the
+    # shipped binary; from source it may be a system deno or None.
+    from .._jsruntime import prepare_deno_path
+
+    deno = prepare_deno_path()
+
     print(
         f"SELFTEST OK ffmpeg={ffmpeg_path!r} "
         f"stems={len(registry.STEM_MODELS)} drums={len(registry.DRUM_MODELS)} "
         f"roformer_bs=ok roformer_mel=ok yt_dlp={yt_dlp.version.__version__} "
+        f"yt_dlp_ejs=ok deno={deno!r} "
         f"ssl_cert={ssl_cert!r} mp_guard={mp_guard}"
     )
     return 0

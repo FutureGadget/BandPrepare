@@ -31,6 +31,12 @@ dependencies = [
     # no native build burden. Note: a bundled yt-dlp can go stale as sites change
     # — pip users should `pip install -U yt-dlp`; bundle users update via release.
     "yt-dlp>=2024.0",
+    # yt-dlp's JS challenge-solver scripts. Recent yt-dlp needs a JS runtime
+    # (deno) + these scripts to solve YouTube's signature/n-challenges; without
+    # them, YouTube extraction degrades to the flaky no-JS clients (some networks
+    # then fail with "Sign in to confirm you're not a bot" / "format is not
+    # available"). The portable bundle also ships a deno binary (bandprepare.spec).
+    "yt-dlp-ejs>=0.8",
 ]
 
 [project.optional-dependencies]

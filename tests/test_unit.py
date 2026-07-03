@@ -371,6 +371,42 @@ def test_prepare_ffmpeg_path_links_bundled(tmp_path, monkeypatch):
     assert audio.shutil.which("ffmpeg") == out  # now resolvable by bare name
 
 
+# --- bundled deno JS runtime (yt-dlp YouTube challenge solving) -------------
+
+def test_prepare_deno_prefers_system(monkeypatch):
+    from bandprepare import _jsruntime
+
+    monkeypatch.setattr(_jsruntime, "_deno_path_prepared", False)
+    monkeypatch.setattr(_jsruntime.shutil, "which", lambda name: "/usr/local/bin/deno")
+    assert _jsruntime.prepare_deno_path() == "/usr/local/bin/deno"
+
+
+def test_prepare_deno_none_when_unavailable(monkeypatch):
+    from bandprepare import _jsruntime
+
+    monkeypatch.setattr(_jsruntime, "_deno_path_prepared", False)
+    monkeypatch.setattr(_jsruntime.shutil, "which", lambda name: None)
+    monkeypatch.setattr(_jsruntime, "_bundled_deno", lambda: None)  # not frozen
+    assert _jsruntime.prepare_deno_path() is None
+
+
+def test_prepare_deno_links_bundled(tmp_path, monkeypatch):
+    from bandprepare import _jsruntime
+
+    fake = tmp_path / "meipass" / "bandprepare" / "bin" / "deno"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("#!/bin/sh\n")
+    monkeypatch.setattr(_jsruntime, "_deno_path_prepared", False)
+    monkeypatch.setattr(_jsruntime, "_bundled_deno", lambda: fake)
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))  # no system deno
+    monkeypatch.setenv("BANDPREPARE_CACHE", str(tmp_path / "cache"))
+
+    out = _jsruntime.prepare_deno_path()
+    assert out is not None
+    assert Path(out).stem.lower() == "deno"
+    assert _jsruntime.shutil.which("deno") == out  # now resolvable by bare name
+
+
 def test_load_track_decodes_mp3_via_bundled_ffmpeg(tmp_path, monkeypatch):
     # End-to-end Phase 1 completion check: decode an mp3 with NO system
     # ffmpeg/ffprobe on PATH — only the bundled (ffprobe-less) path can work.

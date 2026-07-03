@@ -131,6 +131,14 @@ def fetch(
     if ff:
         ydl_opts["ffmpeg_location"] = str(Path(ff).parent)
 
+    # Expose a JS runtime (bundled/system deno) so yt-dlp — together with the
+    # yt-dlp-ejs solver scripts — can solve YouTube's signature/n-challenges.
+    # Without it, extraction falls back to the flaky no-JS clients that some
+    # networks reject outright.
+    from ._jsruntime import prepare_deno_path
+
+    prepare_deno_path()
+
     step(logger, f"유튜브/URL 음원 다운로드 / fetching audio → {url}")
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:

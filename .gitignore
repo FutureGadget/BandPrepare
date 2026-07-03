@@ -16,3 +16,6 @@ output/
 
 # OS
 .DS_Store
+
+# Bundled deno JS runtime (fetched per-platform at build time)
+third_party/

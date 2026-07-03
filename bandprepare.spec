@@ -75,6 +75,13 @@ except ImportError:
 hiddenimports += collect_submodules("yt_dlp")
 datas += collect_data_files("yt_dlp")
 
+# yt-dlp-ejs: the JS challenge-solver scripts yt-dlp loads (with a JS runtime) to
+# solve YouTube's signature/n-challenges. Pure Python + bundled .js data files;
+# collect both so the frozen yt-dlp can find them (else YouTube extraction can't
+# solve challenges even with deno present).
+hiddenimports += collect_submodules("yt_dlp_ejs")
+datas += collect_data_files("yt_dlp_ejs")
+
 # Our backends are imported lazily inside registry loader closures, so name them
 # explicitly. RoFormer modules are deliberately omitted (see header / D6) and are
 # listed under ``excludes`` below.
@@ -83,6 +90,7 @@ hiddenimports += [
     "bandprepare.cli",
     "bandprepare.audio",
     "bandprepare.youtube",
+    "bandprepare._jsruntime",
     "bandprepare.device",
     "bandprepare.errors",
     "bandprepare.logging_utils",
@@ -138,6 +146,22 @@ for yaml_path in (src_root / "bandprepare" / "vendor").rglob("*.yaml"):
 # next-to-the-module pattern as the YAML configs above. Regenerate from
 # assets/icon.svg with packaging/make_icons.py.
 datas.append((str(src_root / "bandprepare" / "gui" / "icon.png"), "bandprepare/gui"))
+
+# Bundled deno (JS runtime) so yt-dlp can solve YouTube's JS challenges without a
+# system install — the reliable path on networks that reject the no-JS fallback.
+# The platform binary is fetched into third_party/deno/ by CI (see build.yml) or
+# by a dev before building; on macOS it is ad-hoc signed there so the packaged
+# .app still passes `codesign --verify --deep --strict`. Bundled as data (an
+# opaque exe we shell out to); _jsruntime.prepare_deno_path() restores its exec
+# bit and puts it on PATH at runtime. If absent, the build still succeeds and
+# falls back to the no-JS extraction path.
+_deno_name = "deno.exe" if sys.platform == "win32" else "deno"
+_deno_bin = project_root / "third_party" / "deno" / _deno_name
+if _deno_bin.exists():
+    datas.append((str(_deno_bin), "bandprepare/bin"))
+    print(f"bandprepare.spec: bundling deno from {_deno_bin}")
+else:
+    print(f"bandprepare.spec: NOTE no deno at {_deno_bin} — bundle will lack a JS runtime")
 
 # Drop unused PySide6 payload that collect_all("PySide6") pulls in wholesale but
 # BandPrepare (a QtWidgets-only app) never uses — and which breaks the macOS

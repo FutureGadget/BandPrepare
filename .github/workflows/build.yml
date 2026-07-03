@@ -93,6 +93,32 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest -q
 
+      # Fetch the platform deno (JS runtime) so the bundle can solve YouTube's JS
+      # signature/n-challenges (with yt-dlp-ejs). Without it, YouTube downloads
+      # degrade to the flaky no-JS clients that some networks reject. On macOS the
+      # binary is ad-hoc signed here so the packaged .app still passes the
+      # `codesign --verify --deep --strict` guard. bash runs on all runners
+      # (git-bash on Windows). See bandprepare.spec (third_party/deno).
+      - name: Fetch deno (JS runtime for yt-dlp)
+        shell: bash
+        run: |
+          case "${{ runner.os }}-${{ runner.arch }}" in
+            macOS-ARM64) t=deno-aarch64-apple-darwin ;;
+            macOS-X64)   t=deno-x86_64-apple-darwin ;;
+            Linux-X64)   t=deno-x86_64-unknown-linux-gnu ;;
+            Windows-X64) t=deno-x86_64-pc-windows-msvc ;;
+            *) echo "::error::unknown platform ${{ runner.os }}-${{ runner.arch }}"; exit 1 ;;
+          esac
+          mkdir -p third_party/deno
+          curl -fsSL -o deno.zip "https://github.com/denoland/deno/releases/latest/download/${t}.zip"
+          unzip -o -q deno.zip -d third_party/deno
+          rm -f deno.zip
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            chmod +x third_party/deno/deno
+            codesign --force --sign - third_party/deno/deno
+          fi
+          ls -lh third_party/deno
+
       - name: Build bundle
         run: pyinstaller --noconfirm bandprepare.spec
 
@@ -271,6 +297,32 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest -q
 
+      # Fetch the platform deno (JS runtime) so the bundle can solve YouTube's JS
+      # signature/n-challenges (with yt-dlp-ejs). Without it, YouTube downloads
+      # degrade to the flaky no-JS clients that some networks reject. On macOS the
+      # binary is ad-hoc signed here so the packaged .app still passes the
+      # `codesign --verify --deep --strict` guard. bash runs on all runners
+      # (git-bash on Windows). See bandprepare.spec (third_party/deno).
+      - name: Fetch deno (JS runtime for yt-dlp)
+        shell: bash
+        run: |
+          case "${{ runner.os }}-${{ runner.arch }}" in
+            macOS-ARM64) t=deno-aarch64-apple-darwin ;;
+            macOS-X64)   t=deno-x86_64-apple-darwin ;;
+            Linux-X64)   t=deno-x86_64-unknown-linux-gnu ;;
+            Windows-X64) t=deno-x86_64-pc-windows-msvc ;;
+            *) echo "::error::unknown platform ${{ runner.os }}-${{ runner.arch }}"; exit 1 ;;
+          esac
+          mkdir -p third_party/deno
+          curl -fsSL -o deno.zip "https://github.com/denoland/deno/releases/latest/download/${t}.zip"
+          unzip -o -q deno.zip -d third_party/deno
+          rm -f deno.zip
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            chmod +x third_party/deno/deno
+            codesign --force --sign - third_party/deno/deno
+          fi
+          ls -lh third_party/deno
+
       - name: Build bundle
         run: pyinstaller --noconfirm bandprepare.spec
 
@@ -379,6 +431,32 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest -q
 
+      # Fetch the platform deno (JS runtime) so the bundle can solve YouTube's JS
+      # signature/n-challenges (with yt-dlp-ejs). Without it, YouTube downloads
+      # degrade to the flaky no-JS clients that some networks reject. On macOS the
+      # binary is ad-hoc signed here so the packaged .app still passes the
+      # `codesign --verify --deep --strict` guard. bash runs on all runners
+      # (git-bash on Windows). See bandprepare.spec (third_party/deno).
+      - name: Fetch deno (JS runtime for yt-dlp)
+        shell: bash
+        run: |
+          case "${{ runner.os }}-${{ runner.arch }}" in
+            macOS-ARM64) t=deno-aarch64-apple-darwin ;;
+            macOS-X64)   t=deno-x86_64-apple-darwin ;;
+            Linux-X64)   t=deno-x86_64-unknown-linux-gnu ;;
+            Windows-X64) t=deno-x86_64-pc-windows-msvc ;;
+            *) echo "::error::unknown platform ${{ runner.os }}-${{ runner.arch }}"; exit 1 ;;
+          esac
+          mkdir -p third_party/deno
+          curl -fsSL -o deno.zip "https://github.com/denoland/deno/releases/latest/download/${t}.zip"
+          unzip -o -q deno.zip -d third_party/deno
+          rm -f deno.zip
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            chmod +x third_party/deno/deno
+            codesign --force --sign - third_party/deno/deno
+          fi
+          ls -lh third_party/deno
+
       - name: Build bundle
         run: pyinstaller --noconfirm bandprepare.spec
 
@@ -429,4 +507,4 @@ jobs:
       # output and any leftover archive so the disk doesn't fill up over time.
       - name: Clean workspace
         if: always()
-        run: rm -rf build dist _verify bandprepare-macos-x86_64-*.zip
+        run: rm -rf build dist _verify third_party bandprepare-macos-x86_64-*.zip

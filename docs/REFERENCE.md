@@ -36,10 +36,20 @@ BandPrepare가 의존하는 외부 요소를 한 표로 정리합니다. **포�
 | `tqdm` | `>=4.65` | 진행 막대 |
 | `gdown` | `>=5.1` | Google Drive 가중치 다운로드(LarsNet/DrumSep) |
 | `yt-dlp` | `>=2024.0` | 유튜브/URL 입력 음원 다운로드(순수 Python) |
+| `yt-dlp-ejs` | `>=0.8` | yt-dlp의 JS 챌린지 솔버 스크립트(유튜브 서명/n-challenge 해결) |
+
+> 🟢 **JS 런타임(deno) 동봉**: 최근 yt-dlp는 유튜브의 서명/n-challenge를 풀기 위해 **JS
+> 런타임(deno) + yt-dlp-ejs 스크립트**가 필요합니다. 없으면 JS 없는 폴백 클라이언트로
+> 떨어져 일부 네트워크에서 "Sign in to confirm you're not a bot" / "Requested format is
+> not available"로 실패합니다. **포터블 앱엔 플랫폼별 deno 바이너리가 들어 있어**
+> (`bandprepare.spec`의 `third_party/deno`, 실행 시 `_jsruntime.prepare_deno_path()`가
+> PATH에 노출) 별도 설치 없이 유튜브 추출이 안정적입니다. 소스 설치라면 시스템에
+> `deno`를 설치하면(`brew install deno` 등) 자동 사용됩니다.
 
 > ⚠️ **번들 yt-dlp 노후화**: yt-dlp는 사이트(특히 유튜브) 변경에 맞춰 자주 갱신됩니다.
 > 포터블 앱에 들어간 yt-dlp는 시간이 지나면 막힐 수 있으니, 다운로드가 실패하면 **최신
 > 릴리스로 갱신**하세요. 소스/pip 설치 시에는 `pip install -U yt-dlp` 로 개별 갱신이 가능합니다.
+> 그래도 막히면 [CLI 가이드](CLI.md)의 **쿠키 우회**(`--cookies-from-browser`)를 참고하세요.
 
 > **선택 extra** (소스 설치 전용 — 포터블 앱엔 `gui`·`roformer`가 이미 포함):
 > - `.[roformer]` — `bs_roformer`/`mel_band_roformer` 모델용
