@@ -139,6 +139,36 @@ for yaml_path in (src_root / "bandprepare" / "vendor").rglob("*.yaml"):
 # assets/icon.svg with packaging/make_icons.py.
 datas.append((str(src_root / "bandprepare" / "gui" / "icon.png"), "bandprepare/gui"))
 
+# Drop unused PySide6 payload that collect_all("PySide6") pulls in wholesale but
+# BandPrepare (a QtWidgets-only app) never uses — and which breaks the macOS
+# release "Verify packaged .app" guard (`codesign --verify --deep --strict`):
+#   1. Standalone Qt dev tools (Assistant/Designer/Linguist) — nested .app bundles
+#      whose main executable is a symlink, which codesign rejects ("main executable
+#      … must be a regular file").
+#   2. The whole Qt/qml QML module tree (~18 MB) — we use no QML/Quick, and it ships
+#      stray *.cpp.o build objects that codesign rejects ("code object is not signed
+#      at all"). Excluding the tree removes those and trims the bundle.
+#   3. Any leftover *.o compiler objects anywhere, as a belt-and-braces guard.
+# Only the dead QML *module* tree goes — the QtQml/QtQuick binding libraries (if any
+# transitively load) are untouched. On Linux/Windows the .app bundles don't exist
+# and codesign doesn't run, so the filter only trims size there (one spec, all OSes).
+_QT_TOOL_APPS = ("Assistant.app", "Designer.app", "Linguist.app")
+
+
+def _is_excluded_pyside_payload(dest):
+    norm = str(dest).replace("\\", "/")
+    if any(part in _QT_TOOL_APPS for part in Path(dest).parts):
+        return True
+    if "PySide6/Qt/qml/" in norm or norm.endswith("PySide6/Qt/qml"):
+        return True
+    if norm.endswith(".o"):
+        return True
+    return False
+
+
+datas = [d for d in datas if not _is_excluded_pyside_payload(d[1])]
+binaries = [b for b in binaries if not _is_excluded_pyside_payload(b[1])]
+
 # Both entry points (GUI + CLI) analyse the same dependency graph; only the
 # top-level script differs. Share one kwargs dict so they never drift.
 analysis_kwargs = dict(
@@ -168,6 +198,13 @@ analysis_kwargs = dict(
 
 # GUI entry (primary) — provides the shared a.binaries/a.datas used by COLLECT.
 a = Analysis([str(project_root / "packaging" / "bandprepare_gui.py")], **analysis_kwargs)
+# PyInstaller's built-in PySide6 hook collects the Qt/qml module tree DURING
+# Analysis (not via the collect_all() datas filtered above), so strip it from the
+# final TOC here — this is what actually removes the unused QML modules and their
+# stray *.cpp.o objects that make `codesign --verify --deep --strict` reject the
+# packaged BandPrepare.app. (The tool .app bundles are already dropped pre-Analysis.)
+a.datas = [e for e in a.datas if not _is_excluded_pyside_payload(e[0])]
+a.binaries = [e for e in a.binaries if not _is_excluded_pyside_payload(e[0])]
 # CLI entry — same graph, different script. Its binaries/datas are intentionally
 # NOT passed to COLLECT (a.binaries is the shared superset); only its PYZ + the
 # bootstrap script become the small `bandprepare-cli` binary in the same folder.

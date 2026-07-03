@@ -957,26 +957,32 @@ def test_portable_base_source_run_uses_fallback(monkeypatch):
     assert cli.portable_base(Path("/work/dir")) == Path("/work/dir")
 
 
-def test_portable_base_frozen_onedir_is_exe_dir(monkeypatch):
+def test_portable_base_frozen_onedir_is_exe_dir(monkeypatch, tmp_path):
     from bandprepare import cli
 
+    # A frozen onedir build → base is the folder holding the executable. Root the
+    # exe path at tmp_path so it's a real ABSOLUTE path on every OS: a hardcoded
+    # POSIX path like /opt/... gains the current drive letter under Windows'
+    # resolve() (WindowsPath('D:/opt/...')), which broke this test on Windows CI.
+    exe_dir = tmp_path / "BandPrepare"
     monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
     monkeypatch.setattr(cli.sys, "platform", "win32")
-    monkeypatch.setattr(cli.sys, "executable", "/opt/BandPrepare/bandprepare.exe")
-    assert cli.portable_base(Path.cwd()) == Path("/opt/BandPrepare")
+    monkeypatch.setattr(cli.sys, "executable", str(exe_dir / "bandprepare.exe"))
+    assert cli.portable_base(Path.cwd()) == exe_dir.resolve()
 
 
-def test_portable_base_frozen_macos_app_is_bundle_parent(monkeypatch):
+def test_portable_base_frozen_macos_app_is_bundle_parent(monkeypatch, tmp_path):
     from bandprepare import cli
 
     monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
     monkeypatch.setattr(cli.sys, "platform", "darwin")
     # …/<dir>/BandPrepare.app/Contents/MacOS/bandprepare → output next to the .app.
-    monkeypatch.setattr(
-        cli.sys, "executable",
-        "/Users/me/Apps/BandPrepare.app/Contents/MacOS/bandprepare",
-    )
-    assert cli.portable_base(Path.cwd()) == Path("/Users/me/Apps")
+    # Rooted at tmp_path so the path is absolute+real on every OS (see above); we
+    # compare against the resolved form so the macOS /var→/private symlink matches.
+    apps = tmp_path / "Apps"
+    exe = apps / "BandPrepare.app" / "Contents" / "MacOS" / "bandprepare"
+    monkeypatch.setattr(cli.sys, "executable", str(exe))
+    assert cli.portable_base(Path.cwd()) == apps.resolve()
 
 
 # --- frozen-bundle SSL CA wiring -------------------------------------------
