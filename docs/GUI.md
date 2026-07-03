@@ -14,8 +14,8 @@
 
 1. [Releases](../../../releases)에서 내 OS용 파일을 받습니다(자세한 파일 이름·표는
    [CLI 가이드 STEP 2](CLI.md#step-2-받아서-준비하기-포터블-앱) 참고).
-   `macos-arm64`(애플 실리콘) · `macos-x86_64`(인텔 맥) · `linux-cpu-only` · `windows-cpu-only`
-   — **NVIDIA GPU가 있으면** `linux-cuda` / `windows-cuda`(CUDA 가속). `-cuda` 는 용량 때문에
+   `macos-arm64`(애플 실리콘) · `macos-x86_64`(인텔 맥) · `linux-x86_64-cpu-only` · `windows-x86_64-cpu-only`
+   — **NVIDIA GPU가 있으면** `linux-x86_64-cuda` / `windows-x86_64-cuda`(CUDA 가속). `-cuda` 는 용량 때문에
    여러 조각으로 나뉘어 있어 받은 뒤 합쳐야 합니다([CLI STEP 2-1](CLI.md#step-2-받아서-준비하기-포터블-앱)).
 2. 압축을 풀면 — **macOS는 `BandPrepare.app`**, **Linux·Windows는 `bandprepare/` 폴더**가 나옵니다.
 3. **첫 실행 경고 우회**(한 번만):
@@ -71,6 +71,12 @@
 > English** 를 고르면 모든 메뉴·설명·툴팁이 그 언어로 바뀝니다. 선택은 저장되어 다음
 > 실행 때도 유지됩니다. / The UI is Korean by default; switch to English under
 > **Settings → Language** (the choice is remembered across launches).
+
+> ⚖️ **오픈소스 라이선스**: 상단 메뉴 **설정 → 오픈소스 라이선스** 에서 앱이 사용하는
+> 오픈소스 라이브러리·모델 가중치 목록과 각각의 라이선스·출처 링크를 볼 수 있습니다
+> (LarsNet 드럼 모델 가중치의 비상업 제한도 여기 안내). / See the bundled open-source
+> libraries and model weights, with their licenses and source links, under
+> **Settings → Open-source licenses**.
 
 ---
 

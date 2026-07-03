@@ -3,14 +3,18 @@ name: build
 # Per-platform PyInstaller bundles (see ARCHITECTURE.md §12). torch is native and
 # has no macOS universal2 wheel, so a single universal binary is impossible — we
 # build one bundle per OS/arch (D1/D7). Six bundles total:
-#   macos-arm64 · macos-x86_64 · linux-cpu-only · linux-cuda ·
-#   windows-cpu-only · windows-cuda
+#   macos-arm64 · macos-x86_64 · linux-x86_64-cpu-only · linux-x86_64-cuda ·
+#   windows-x86_64-cpu-only · windows-x86_64-cuda
+# Every label carries its architecture. macOS already did (arm64 / x86_64); the
+# Linux/Windows bundles are x86_64-only for now, but the label says so explicitly
+# so a future arm64 build can't be confused with these (and users aren't left
+# guessing what arch an un-suffixed asset is).
 #
-# Hosted runners build macos-arm64 / linux-cpu-only / windows-cpu-only on every
+# Hosted runners build macos-arm64 / linux-x86_64-cpu-only / windows-x86_64-cpu-only on every
 # push/PR (the `build` matrix — CPU-only torch, ~500 MB each). GitHub-hosted Intel
 # mac (macos-13) runners are unreliable, so the x86_64 mac bundle is built on a
 # SELF-HOSTED Intel mac in the separate `build-macos-intel` job. The CUDA bundles
-# (linux-cuda / windows-cuda — cu121 torch) build in the separate `build-cuda`
+# (linux-x86_64-cuda / windows-x86_64-cuda — cu121 torch) build in the separate `build-cuda`
 # job. Both the Intel-mac and CUDA jobs are gated to tags + manual dispatch ONLY:
 # the Intel-mac job because untrusted fork-PR code must never run on the
 # self-hosted machine, the CUDA job because the ~2.5 GB CUDA wheel + build output
@@ -43,9 +47,9 @@ jobs:
           - os: macos-14      # Apple Silicon arm64
             label: macos-arm64
           - os: ubuntu-latest # Linux x86_64 (CPU-only torch)
-            label: linux-cpu-only
+            label: linux-x86_64-cpu-only
           - os: windows-latest # Windows x86_64 (CPU-only torch)
-            label: windows-cpu-only
+            label: windows-x86_64-cpu-only
 
     steps:
       - uses: actions/checkout@v6
@@ -195,7 +199,7 @@ jobs:
             bandprepare-${{ matrix.label }}-*.tar.gz
             bandprepare-${{ matrix.label }}-*.zip
 
-  # CUDA bundles (linux-cuda / windows-cuda): same one-folder build as the CPU
+  # CUDA bundles (linux-x86_64-cuda / windows-x86_64-cuda): same one-folder build as the CPU
   # matrix above, but torch comes from the cu121 wheel so the bundle runs on
   # NVIDIA GPUs (device.py `auto` picks cuda; falls back to CPU when no GPU — the
   # CUDA bundle is a superset). Gated to tags + manual dispatch ONLY: the ~2.5 GB
@@ -215,9 +219,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest  # Linux x86_64 + CUDA
-            label: linux-cuda
+            label: linux-x86_64-cuda
           - os: windows-latest # Windows x86_64 + CUDA
-            label: windows-cuda
+            label: windows-x86_64-cuda
 
     steps:
       - uses: actions/checkout@v6

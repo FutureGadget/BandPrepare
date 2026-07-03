@@ -92,18 +92,18 @@ NVIDIA GPU(**Linux · Windows**)에서 몇 배 빠르게 돌리는 두 가지 �
 
 ### 방법 A — `…-cuda` 포터블 번들 받기 (가장 쉬움, 설치 불필요)
 
-[Releases](../../../releases)에서 `bandprepare-linux-cuda-…` 또는 `bandprepare-windows-cuda-…`
+[Releases](../../../releases)에서 `bandprepare-linux-x86_64-cuda-…` 또는 `bandprepare-windows-x86_64-cuda-…`
 를 받습니다. 용량(2 GiB+) 때문에 **여러 조각(`.001`, `.002`, …)으로 나뉘어** 올라오니, 받은 뒤
 하나로 합쳐 압축을 풉니다(추가 프로그램 불필요):
 
 ```bash
 # Linux / macOS — 조각을 합쳐 하나의 .tar.gz 로 만든 뒤 풀기
-cat bandprepare-linux-cuda-*.tar.gz.* > bandprepare-linux-cuda.tar.gz
-tar xzf bandprepare-linux-cuda.tar.gz
+cat bandprepare-linux-x86_64-cuda-*.tar.gz.* > bandprepare-linux-x86_64-cuda.tar.gz
+tar xzf bandprepare-linux-x86_64-cuda.tar.gz
 ```
 ```bat
 :: Windows — 명령 프롬프트(cmd)에서 copy /b 로 합친 뒤 압축 해제
-copy /b bandprepare-windows-cuda-<버전>.zip.001 + bandprepare-windows-cuda-<버전>.zip.002 bandprepare-windows-cuda.zip
+copy /b bandprepare-windows-x86_64-cuda-<버전>.zip.001 + bandprepare-windows-x86_64-cuda-<버전>.zip.002 bandprepare-windows-x86_64-cuda.zip
 ```
 
 기본값 `auto` 가 CUDA를 자동 선택하므로 그대로 실행하면 GPU로 돕니다(`--device cuda` 로 명시
@@ -180,8 +180,8 @@ pyinstaller --noconfirm bandprepare.spec  # → dist/bandprepare/  (~1.4 GB)
   CUDA 번들이 나옵니다. 즉 cu121 torch를 설치한 venv에서(["GPU 가속 (CUDA)" 방법 B](#gpu-가속-cuda))
   같은 `bandprepare.spec` 을 그대로 빌드하면 됩니다. spec이 `nvidia-*` 런타임 라이브러리를 자동 동봉합니다.
 - 멀티플랫폼 빌드 매트릭스는 `.github/workflows/build.yml` — **번들 6종**을 빌드합니다:
-  `macos-arm64` · `macos-x86_64`(self-hosted Intel) · `linux-cpu-only` · `windows-cpu-only`는 매
-  push/PR에서(`build` 잡), **`linux-cuda` · `windows-cuda`(cu121)** 는 태그·수동 디스패치에서만
+  `macos-arm64` · `macos-x86_64`(self-hosted Intel) · `linux-x86_64-cpu-only` · `windows-x86_64-cpu-only`는 매
+  push/PR에서(`build` 잡), **`linux-x86_64-cuda` · `windows-x86_64-cuda`(cu121)** 는 태그·수동 디스패치에서만
   (`build-cuda` 잡 — CUDA 휠/디스크 부담 때문). CUDA 번들은 GitHub 자산당 2 GiB 한도를 넘어
   **`.001`/`.002` 조각으로 분할**해 첨부합니다([ARCHITECTURE.md](../ARCHITECTURE.md) §12 D9).
 - macOS `.app`·바이너리는 PyInstaller가 **ad-hoc 서명**(무료, 인증서 불필요)해 실행은 되지만,

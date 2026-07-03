@@ -36,6 +36,35 @@ _STRINGS: dict[str, dict[str, str]] = {
     # --- menu ---
     "menu_settings": {"ko": "설정", "en": "Settings"},
     "menu_language": {"ko": "언어", "en": "Language"},
+    "menu_licenses": {"ko": "오픈소스 라이선스", "en": "Open-source licenses"},
+    # --- licenses dialog ---
+    "licenses_title": {"ko": "오픈소스 라이선스 고지", "en": "Open-source licenses"},
+    "licenses_intro": {
+        "ko": (
+            "BandPrepare는 아래 오픈소스 라이브러리와 사전 학습된 모델 가중치를 "
+            "사용합니다. 각 항목의 라이선스와 출처는 다음과 같습니다."
+        ),
+        "en": (
+            "BandPrepare uses the open-source libraries and pre-trained model "
+            "weights listed below. Each item's license and source is shown."
+        ),
+    },
+    "licenses_libs_header": {"ko": "오픈소스 라이브러리", "en": "Open-source libraries"},
+    "licenses_models_header": {"ko": "모델 가중치", "en": "Model weights"},
+    "licenses_note": {
+        "ko": (
+            "⚠️ LarsNet 드럼 모델의 가중치는 CC BY-NC 4.0(비상업)이라, 이 모델로 "
+            "만든 결과물의 상업적 이용은 제한됩니다. 그 외 모델·라이브러리는 상업적 "
+            "이용이 가능합니다. 각 라이선스 전문은 위 링크에서 확인할 수 있습니다."
+        ),
+        "en": (
+            "⚠️ The LarsNet drum model's weights are CC BY-NC 4.0 "
+            "(non-commercial), so commercial use of its output is restricted. "
+            "All other models and libraries permit commercial use. Full license "
+            "texts are available at the linked pages."
+        ),
+    },
+    "dlg_close": {"ko": "닫기", "en": "Close"},
     # --- input & output group ---
     "io_group": {"ko": "입출력 파일", "en": "Input & output files"},
     "input_mode": {"ko": "입력 방식", "en": "Input"},

@@ -401,6 +401,42 @@ def test_load_track_decodes_mp3_via_bundled_ffmpeg(tmp_path, monkeypatch):
     assert wav.shape[1] > 0
 
 
+def test_transcode_to_mp3_creates_playable_copy(tmp_path):
+    # URL/YouTube convenience copy: a real ffmpeg (libmp3lame) transcode of a wav
+    # produces an mp3 sibling. Exercises the bundled encoder end to end.
+    pytest.importorskip("imageio_ffmpeg")
+    from bandprepare import audio
+
+    from tests.make_sample import make_sample
+
+    if not audio.resolve_ffmpeg():
+        pytest.skip("no ffmpeg available")
+
+    src = make_sample(tmp_path / "source.wav", seconds=0.3)
+    mp3 = audio.transcode_to_mp3(src, bitrate_kbps=128)
+    assert mp3 == tmp_path / "source.mp3"
+    assert mp3.exists() and mp3.stat().st_size > 0
+    head = mp3.read_bytes()[:3]  # ffmpeg's mp3 muxer writes an ID3v2 tag, else a frame sync
+    assert head == b"ID3" or head[0] == 0xFF
+
+
+def test_transcode_to_mp3_passthrough_when_already_mp3(tmp_path):
+    from bandprepare import audio
+
+    src = tmp_path / "already.mp3"
+    src.write_bytes(b"ID3\x04\x00")
+    # Returned unchanged, and no re-encode is attempted (bytes stay identical).
+    assert audio.transcode_to_mp3(src) == src
+    assert src.read_bytes() == b"ID3\x04\x00"
+
+
+def test_transcode_to_mp3_returns_none_without_ffmpeg(tmp_path, monkeypatch):
+    from bandprepare import audio
+
+    monkeypatch.setattr(audio, "resolve_ffmpeg", lambda: None)
+    assert audio.transcode_to_mp3(tmp_path / "source.webm") is None
+
+
 # --- Phase 2: pipeline progress callback ----------------------------------
 
 def _fake_info(kind, names):
@@ -538,6 +574,34 @@ def test_demucs_chunk_estimate():
     assert _estimate_total_chunks([_M()] * 4, 60 * 44100, 1, 0.25) == 4 * total
 
 
+# --- Open-source license notice (pure, no Qt) ------------------------------
+
+def test_licenses_html_lists_libraries_and_model_weights():
+    from bandprepare.gui import licenses
+
+    out = licenses.render_html(
+        intro="I", libs_header="LIBS", models_header="MODELS", note="N",
+    )
+    # Headings + the language-neutral component data are all present.
+    assert "LIBS" in out and "MODELS" in out and "N" in out
+    for token in ("PyTorch", "PySide6", "yt-dlp", "FFmpeg", "Demucs", "NumPy"):
+        assert token in out
+    for token in ("RoFormer", "MDX23C", "DrumSep", "LarsNet"):
+        assert token in out
+    # The one compliance caveat must be visible, and links must be clickable.
+    assert "CC BY-NC" in out
+    assert 'href="https://github.com/polimi-ispl/larsnet"' in out
+
+
+def test_licenses_html_escapes_headings():
+    from bandprepare.gui import licenses
+
+    out = licenses.render_html(
+        intro="a & b <x>", libs_header="L", models_header="M", note="n",
+    )
+    assert "a &amp; b &lt;x&gt;" in out  # heading text is HTML-escaped
+
+
 # --- Phase 3: PySide6 GUI --------------------------------------------------
 # These skip cleanly when PySide6 is absent and always run offscreen so they
 # need no display. pipeline.run is never called for real (no model downloads).
@@ -583,6 +647,28 @@ def test_build_options_maps_state():
     assert opts.keep_drums_stem is True
     assert opts.overwrite is True
     assert opts.verbose is True
+
+
+def test_mainwindow_settings_menu_has_licenses_entry():
+    pytest.importorskip("PySide6")
+    _qapp()
+    from bandprepare.gui.app import MainWindow
+
+    win = MainWindow()
+
+    # A licenses action lives under Settings and matches the active translation.
+    label = win._i18n.t("menu_licenses")
+    texts = [a.text() for a in win._settings_menu.actions()]
+    assert label in texts
+
+    # The dialog it opens renders the notice, incl. the non-commercial caveat.
+    dlg = win._build_licenses_dialog()
+    from PySide6.QtWidgets import QTextBrowser
+
+    browser = dlg.findChild(QTextBrowser)
+    assert browser is not None
+    body = browser.toPlainText()
+    assert "LarsNet" in body and "CC BY-NC" in body
 
 
 def test_mainwindow_stem_checkboxes_and_drum_controls():

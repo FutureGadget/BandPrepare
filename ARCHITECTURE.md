@@ -39,8 +39,10 @@ BandPrepare는 음원 한 곡을 **2단계**로 분리하는 CLI입니다.
 worker)에서만 일어나고 `pipeline.run` 은 손대지 않습니다 — 네트워크 의존적이고 깨지기
 쉬운 신규 코드를 잘 테스트된 분리 경로에서 격리하기 위함입니다. `youtube.fetch` 는
 `bestaudio` 스트림을 **재인코딩 없이** 받아 결과 폴더에 `source.<ext>` 로 저장하고,
-그 파일을 평소처럼 파이프라인에 넘깁니다(유튜브 컨테이너 webm/opus/m4a 는 `audio.
-load_track` 의 번들-ffmpeg 디코드 경로가 그대로 처리). URL 여부는 `Options.source_url`
+그 원본 파일을 평소처럼 파이프라인에 넘깁니다(유튜브 컨테이너 webm/opus/m4a 는 `audio.
+load_track` 의 번들-ffmpeg 디코드 경로가 그대로 처리). 원본은 최대 음질로 두고, 옆에
+누구나 재생하기 쉬운 `source.mp3`(320 kbps, `audio.transcode_to_mp3`, 실패해도 무시)를
+함께 만들어 사용자 편의 사본으로 제공합니다. URL 여부는 `Options.source_url`
 로 표시하며, GUI worker 는 다운로드를 진행바의 앞 10% 구간에 매핑한 뒤 분리 진행률을
 이어 붙입니다.
 
@@ -359,9 +361,9 @@ CLI와 같은 코어(`pipeline.run`)를 호출하므로 두 진입점이 한 번
   `hiddenimports`(지연 import라 명시). CUDA 빌드면 별도 `nvidia-*-cu12` 런타임 패키지를
   `collect_all`로 **조건부 동봉**(설치 시에만, CPU 빌드는 자동 생략 → 하나의 spec이 두 변형 모두 빌드, D9).
 - CI: `.github/workflows/build.yml`가 **6종**을 빌드. GitHub-호스티드 `build` 매트릭스는 매
-  push/PR에서 **linux-cpu-only · windows-cpu-only · macos-arm64**(CPU torch)를, 게이팅된
+  push/PR에서 **linux-x86_64-cpu-only · windows-x86_64-cpu-only · macos-arm64**(CPU torch)를, 게이팅된
   잡 둘은 태그·수동 디스패치에서만 — **macos-x86_64(Intel)은 self-hosted 러너**(`build-macos-intel`
-  잡), **linux-cuda · windows-cuda(cu121)는 `build-cuda` 잡**(CUDA 휠/디스크 부담 때문에 PR 제외).
+  잡), **linux-x86_64-cuda · windows-x86_64-cuda(cu121)는 `build-cuda` 잡**(CUDA 휠/디스크 부담 때문에 PR 제외).
   각 잡이 **동결 self-test**(`BANDPREPARE_GUI_SELFTEST=1`, 오프스크린)로 임포트·동봉 ffmpeg·캐시
   쓰기·RoFormer 인스턴스화를 검증한 뒤, `v*` 태그면 번들을 draft GitHub Release에 첨부(CUDA는
   2 GiB 한도 때문에 `.001`/`.002` 분할 첨부 — D9).

@@ -101,6 +101,7 @@ class Worker(QObject):
         self._opts.input_path = res.audio_path
         self._opts.output_dir = res.output_dir
         self.resolved.emit(str(res.output_dir))
-        self.progress.emit(
-            "download", _DOWNLOAD_BAR_SHARE, f"다운로드 완료 / downloaded: {res.title}"
-        )
+        msg = f"다운로드 완료 / downloaded: {res.title}"
+        if res.mp3_path is not None and res.mp3_path != res.audio_path:
+            msg += f"\nmp3 사본 / mp3 copy: {res.mp3_path.name}"
+        self.progress.emit("download", _DOWNLOAD_BAR_SHARE, msg)

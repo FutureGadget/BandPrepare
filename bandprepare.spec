@@ -47,7 +47,7 @@ for pkg in ("torch", "torchaudio", "demucs", "soundfile", "imageio_ffmpeg", "PyS
     binaries += pkg_binaries
     hiddenimports += pkg_hidden
 
-# CUDA runtime libs (the linux-cuda / windows-cuda bundles). torch's CUDA (cu*)
+# CUDA runtime libs (the linux-x86_64-cuda / windows-x86_64-cuda bundles). torch's CUDA (cu*)
 # wheels ship the GPU runtime as SEPARATE top-level `nvidia-*-cu12` packages
 # (libcublas/libcudnn/libcudart/... under site-packages/nvidia/<lib>/lib), which
 # collect_all("torch") above does NOT pull in — so a Linux CUDA bundle would be
@@ -88,6 +88,7 @@ hiddenimports += [
     "bandprepare.logging_utils",
     "bandprepare.gui.app",
     "bandprepare.gui.worker",
+    "bandprepare.gui.licenses",
     "bandprepare.separation.registry",
     "bandprepare.separation.base",
     "bandprepare.separation.stems",

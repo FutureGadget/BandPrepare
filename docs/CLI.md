@@ -36,10 +36,10 @@
 |-----------|-----------|
 | **맥 (애플 실리콘 · M1/M2/M3…)** | `bandprepare-macos-arm64-<버전>.zip` |
 | **맥 (인텔)** | `bandprepare-macos-x86_64-<버전>.zip` |
-| **리눅스 (NVIDIA GPU 없음)** | `bandprepare-linux-cpu-only-<버전>.tar.gz` |
-| **리눅스 + NVIDIA GPU** | `bandprepare-linux-cuda-<버전>.tar.gz.001` · `.002` … (여러 조각 — 아래 2-1 참고) |
-| **윈도우 (NVIDIA GPU 없음)** | `bandprepare-windows-cpu-only-<버전>.zip` |
-| **윈도우 + NVIDIA GPU** | `bandprepare-windows-cuda-<버전>.zip.001` · `.002` … (여러 조각 — 아래 2-1 참고) |
+| **리눅스 (NVIDIA GPU 없음)** | `bandprepare-linux-x86_64-cpu-only-<버전>.tar.gz` |
+| **리눅스 + NVIDIA GPU** | `bandprepare-linux-x86_64-cuda-<버전>.tar.gz.001` · `.002` … (여러 조각 — 아래 2-1 참고) |
+| **윈도우 (NVIDIA GPU 없음)** | `bandprepare-windows-x86_64-cpu-only-<버전>.zip` |
+| **윈도우 + NVIDIA GPU** | `bandprepare-windows-x86_64-cuda-<버전>.zip.001` · `.002` … (여러 조각 — 아래 2-1 참고) |
 
 > 🚀 **NVIDIA GPU가 있나요?** `…-cuda` 번들을 받으면 GPU(CUDA) 가속을 **설치 없이** 바로 씁니다
 > (`auto` 가 자동으로 GPU 선택, GPU가 없으면 CPU로 폴백). 다만 용량이 커서 **여러 조각으로 나뉘어**
@@ -61,12 +61,12 @@
 >
 > ```bash
 > # Linux / macOS — 조각을 합쳐 하나의 .tar.gz 로 만든 뒤 풀기
-> cat bandprepare-linux-cuda-*.tar.gz.* > bandprepare-linux-cuda.tar.gz
-> tar xzf bandprepare-linux-cuda.tar.gz        # → bandprepare/ 폴더
+> cat bandprepare-linux-x86_64-cuda-*.tar.gz.* > bandprepare-linux-x86_64-cuda.tar.gz
+> tar xzf bandprepare-linux-x86_64-cuda.tar.gz        # → bandprepare/ 폴더
 > ```
 > ```bat
 > :: Windows — 명령 프롬프트(cmd)에서 copy /b 로 합친 뒤 압축 해제
-> copy /b bandprepare-windows-cuda-<버전>.zip.001 + bandprepare-windows-cuda-<버전>.zip.002 bandprepare-windows-cuda.zip
+> copy /b bandprepare-windows-x86_64-cuda-<버전>.zip.001 + bandprepare-windows-x86_64-cuda-<버전>.zip.002 bandprepare-windows-x86_64-cuda.zip
 > :: 조각이 .003 이상 더 있으면 + 로 순서대로 이어 붙이세요. 이후 탐색기에서 우클릭 → 압축 풀기
 > ```
 

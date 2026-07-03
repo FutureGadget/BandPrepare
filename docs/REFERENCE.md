@@ -78,7 +78,8 @@ BandPrepare가 의존하는 외부 요소를 한 표로 정리합니다. **포�
 ```
 bandprepare-cli <input_audio | URL> [options]
   # <input_audio>: mp3/wav/flac/m4a 등 로컬 파일
-  # <URL>: 유튜브 등 링크 → yt-dlp 로 음원을 받아 결과 폴더에 source.<ext> 로 저장 후 처리
+  # <URL>: 유튜브 등 링크 → yt-dlp 로 음원을 받아 결과 폴더에 source.<ext>(원본, 최대 음질)로
+  #        저장 후 처리. 편의를 위해 옆에 source.mp3(320 kbps) 사본도 함께 만듭니다.
   #        (-o 미지정 시 현재 폴더의 BandPrepareOutput/<영상 제목>/)
 
   -o, --output DIR              출력 디렉터리 (기본: 입력 파일 옆 BandPrepareOutput/<입력파일명>/)

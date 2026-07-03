@@ -80,8 +80,11 @@ def _install_fake_ytdlp(monkeypatch, ydl_cls=_FakeYDL):
     fake = types.ModuleType("yt_dlp")
     fake.YoutubeDL = ydl_cls
     monkeypatch.setitem(sys.modules, "yt_dlp", fake)
-    # Don't touch the real ffmpeg shim during unit tests.
+    # Don't touch the real ffmpeg shim or spawn ffmpeg during unit tests: the
+    # fake writes a tiny non-audio file, so the mp3 copy is stubbed out (tests
+    # that care about the copy override this).
     monkeypatch.setattr(youtube.audio, "prepare_ffmpeg_path", lambda: None)
+    monkeypatch.setattr(youtube.audio, "transcode_to_mp3", lambda src, **kw: None)
 
 
 def test_fetch_auto_output_dir_from_title(tmp_path, monkeypatch):
@@ -104,6 +107,34 @@ def test_fetch_explicit_output_dir(tmp_path, monkeypatch):
     res = youtube.fetch("https://youtu.be/x", dest_base=tmp_path, explicit_output=out)
     assert res.output_dir == out
     assert res.audio_path == out / "source.m4a"
+
+
+def test_fetch_creates_mp3_convenience_copy(tmp_path, monkeypatch):
+    _install_fake_ytdlp(monkeypatch)
+    seen = {}
+
+    def fake_transcode(src, **kw):
+        seen["src"] = Path(src)
+        mp3 = Path(src).with_suffix(".mp3")
+        mp3.write_bytes(b"ID3")
+        return mp3
+
+    monkeypatch.setattr(youtube.audio, "transcode_to_mp3", fake_transcode)
+    res = youtube.fetch("https://youtu.be/x", dest_base=tmp_path, explicit_output=None)
+
+    # The original download (not a re-encode) is what gets transcoded and stays
+    # the pipeline input; the mp3 sits next to it.
+    assert seen["src"] == res.audio_path
+    assert res.mp3_path == res.audio_path.with_suffix(".mp3")
+    assert res.mp3_path.exists()
+
+
+def test_fetch_survives_mp3_copy_failure(tmp_path, monkeypatch):
+    _install_fake_ytdlp(monkeypatch)  # transcode stubbed to return None (failure)
+    res = youtube.fetch("https://youtu.be/x", dest_base=tmp_path)
+    # The copy is optional: a None mp3 must not stop the run from resolving.
+    assert res.mp3_path is None
+    assert res.audio_path.exists()
 
 
 def test_fetch_passes_ffmpeg_location(tmp_path, monkeypatch):

@@ -226,3 +226,51 @@ def save_waveform(wav: torch.Tensor, path: Path, samplerate: int, fmt: str) -> P
 
     save_audio(wav.cpu(), str(path), samplerate=samplerate, **kwargs)
     return path
+
+
+def transcode_to_mp3(src: Path, *, bitrate_kbps: int = 320) -> Path | None:
+    """Write a widely-playable MP3 sibling of ``src``; best-effort, never fatal.
+
+    Used for URL/YouTube inputs: the original download is kept at full quality
+    (whatever container the site served — m4a/webm/opus), and this adds a
+    ``<name>.mp3`` next to it so the user has a convenient copy to play/share.
+    Encoding goes through ffmpeg's ``libmp3lame`` (present in both a system
+    ffmpeg and the bundled imageio-ffmpeg binary).
+
+    Returns the MP3 path, or ``None`` when it could not be produced (no ffmpeg,
+    or the encode failed) — the caller treats the copy as optional and carries
+    on. If ``src`` is already an MP3, it is returned unchanged (no re-encode).
+    """
+    src = Path(src)
+    if src.suffix.lower() == ".mp3":
+        return src
+
+    logger = get_logger()
+    exe = resolve_ffmpeg()
+    if not exe:
+        logger.debug("no ffmpeg available; skipping mp3 copy of %s", src)
+        return None
+
+    dest = src.with_suffix(".mp3")
+    cmd = [
+        exe, "-y", "-loglevel", "error",
+        "-i", str(src),
+        "-vn",  # drop any embedded cover-art/video stream (YouTube m4a/webm)
+        "-c:a", "libmp3lame", "-b:a", f"{bitrate_kbps}k",
+        str(dest),
+    ]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as exc:  # ffmpeg vanished between resolve and run, etc.
+        logger.warning("mp3 사본 생성 실패 / could not create mp3 copy: %s", exc)
+        return None
+    if proc.returncode != 0 or not dest.exists():
+        detail = proc.stderr.decode("utf-8", "replace").strip() or f"exit {proc.returncode}"
+        logger.warning("mp3 사본 생성 실패 / could not create mp3 copy: %s", detail)
+        # Remove any partial output so a re-run's skip logic isn't confused by it.
+        try:
+            dest.unlink()
+        except OSError:
+            pass
+        return None
+    return dest

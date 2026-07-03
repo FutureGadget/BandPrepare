@@ -8,8 +8,10 @@ We grab the ``bestaudio`` stream WITHOUT re-encoding: YouTube audio containers
 (m4a/webm/opus) are decoded straight through :func:`bandprepare.audio.load_track`'s
 bundled-ffmpeg path (no ffprobe needed), so no post-processing is required. The
 downloaded file is saved as ``source.<ext>`` next to where the run's outputs go
-(``<base>/BandPrepareOutput/<title>/``), so the original stays available for
-re-listening / re-processing.
+(``<base>/BandPrepareOutput/<title>/``), so the original stays available at full
+quality for re-listening / re-processing. Alongside it we also write a
+convenience ``source.mp3`` (320 kbps) so users have a widely-playable copy even
+when the served container is an awkward one (opus/webm).
 """
 
 from __future__ import annotations
@@ -32,9 +34,10 @@ DownloadProgress = Callable[[float], None]
 class FetchResult:
     """Outcome of a successful :func:`fetch`."""
 
-    audio_path: Path   # the downloaded audio file (…/source.<ext>)
+    audio_path: Path   # the downloaded audio file (…/source.<ext>) — pipeline input
     output_dir: Path   # the per-song folder the pipeline should write into
     title: str         # the video/track title (already filename-sanitized by yt-dlp)
+    mp3_path: Optional[Path] = None  # 320 kbps mp3 convenience copy, if one was made
 
 
 def is_url(text: str) -> bool:
@@ -140,8 +143,21 @@ def fetch(
             f"다운로드 파일을 찾을 수 없습니다. / Downloaded file not found for URL: {url}"
         )
 
+    # Keep the original download at full quality (it is what the pipeline runs
+    # on) and add a widely-playable 320 kbps mp3 next to it for convenience. The
+    # copy is best-effort: transcode_to_mp3 returns None (and logs) on failure,
+    # so a missing mp3 never blocks the separation run.
+    mp3_path = audio.transcode_to_mp3(audio_path)
+    if mp3_path is not None and mp3_path != audio_path:
+        step(logger, f"mp3 사본 저장 / saved mp3 copy → {mp3_path.name}")
+
     title = info.get("title") or audio_path.parent.name
-    return FetchResult(audio_path=audio_path, output_dir=audio_path.parent, title=title)
+    return FetchResult(
+        audio_path=audio_path,
+        output_dir=audio_path.parent,
+        title=title,
+        mp3_path=mp3_path,
+    )
 
 
 def _resolve_downloaded_path(info: dict) -> Optional[Path]:

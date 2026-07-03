@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -34,6 +36,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QScrollArea,
+    QTextBrowser,
     QToolButton,
     QToolTip,
     QVBoxLayout,
@@ -49,6 +52,7 @@ from ..device import VALID_CHOICES
 from ..pipeline import Options
 from ..separation import registry
 from .i18n import LANGUAGES, Translator
+from .licenses import render_html as render_licenses_html
 from .worker import Worker
 
 # Audio extensions accepted via drag-and-drop / file dialog. Decoding ultimately
@@ -311,7 +315,7 @@ class MainWindow(QMainWindow):
             self._retranslate()
 
     def _build_menu(self) -> None:
-        settings_menu = self.menuBar().addMenu("")
+        self._settings_menu = settings_menu = self.menuBar().addMenu("")
         self._tr(settings_menu.setTitle, "menu_settings")
         lang_menu = settings_menu.addMenu("")
         self._tr(lang_menu.setTitle, "menu_language")
@@ -324,6 +328,48 @@ class MainWindow(QMainWindow):
             action.setChecked(code == self._i18n.lang)
             action.triggered.connect(lambda _checked, c=code: self._set_language(c))
             group.addAction(action)
+
+        # Open-source attribution (libraries + model weights) — its own entry
+        # under Settings, opening a scrollable notice with clickable source links.
+        settings_menu.addSeparator()
+        self._licenses_action = settings_menu.addAction("")
+        self._tr(self._licenses_action.setText, "menu_licenses")
+        self._licenses_action.triggered.connect(self._show_licenses)
+
+    def _build_licenses_dialog(self) -> QDialog:
+        """The Settings → licenses notice as a modal dialog (not yet shown).
+
+        Split out from :meth:`_show_licenses` so it can be built and inspected
+        without the blocking ``exec()``. The component list is language-neutral;
+        the headings come from the active language, so the dialog reflects it.
+        """
+        t = self._i18n.t
+        dlg = QDialog(self)
+        dlg.setWindowTitle(t("licenses_title"))
+        dlg.resize(560, 560)
+        layout = QVBoxLayout(dlg)
+
+        browser = QTextBrowser()
+        browser.setOpenExternalLinks(True)  # source links open in the system browser
+        browser.setHtml(
+            render_licenses_html(
+                intro=t("licenses_intro"),
+                libs_header=t("licenses_libs_header"),
+                models_header=t("licenses_models_header"),
+                note=t("licenses_note"),
+            )
+        )
+        layout.addWidget(browser)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText(t("dlg_close"))
+        buttons.rejected.connect(dlg.reject)
+        buttons.accepted.connect(dlg.accept)
+        layout.addWidget(buttons)
+        return dlg
+
+    def _show_licenses(self) -> None:
+        self._build_licenses_dialog().exec()
 
     @staticmethod
     def _left_form(parent: QWidget | None = None) -> QFormLayout:
