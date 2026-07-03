@@ -199,9 +199,18 @@ bandprepare-cli "https://www.youtube.com/watch?v=VIDEO_ID"
 bandprepare-cli "https://youtu.be/VIDEO_ID" --stems vocals,drums --drum-split
 ```
 
-- 받은 음원은 **결과 폴더에 `source.<확장자>` 로 함께 저장**되어 다시 듣거나 재처리할 수 있습니다.
+- 받은 음원은 **결과 폴더에 원본 `source.<확장자>` 로 저장**되고, 옆에 재생하기 쉬운 **`source.mp3`(320 kbps) 사본**도 함께 만들어집니다. 다시 듣거나 재처리에 쓸 수 있습니다.
 - 출력 폴더를 `-o` 로 지정하지 않으면 **`BandPrepareOutput/<영상 제목>/`** 에 만들어집니다 — 포터블(단일 빌드) 실행 파일이면 **실행 파일 옆**, 소스/패키지로 실행하면 **현재 폴더**.
 - `--minus`, `--stem-model` 등 **모든 옵션을 파일 입력과 똑같이** 쓸 수 있습니다.
+
+> 🔒 **"Sign in to confirm you're not a bot" / 로그인·봇 확인 오류가 뜨면** — 유튜브가 요청을
+> 봇으로 의심해 차단한 것입니다(간헐적이라 재시도로 될 때도 있음). 계속 막히면 **로그인된
+> 브라우저의 쿠키**를 넘겨 우회하세요:
+> ```bash
+> bandprepare-cli "https://youtu.be/VIDEO_ID" --cookies-from-browser chrome   # 또는 safari/firefox/edge …
+> bandprepare-cli "https://youtu.be/VIDEO_ID" --cookies cookies.txt           # 브라우저 확장으로 내보낸 파일
+> ```
+> (macOS는 브라우저 쿠키를 읽을 때 키체인/전체 디스크 접근 권한을 물을 수 있습니다.)
 
 > ⚠️ **본인이 권리를 가졌거나 허용된 콘텐츠만** 내려받아 개인 연습 용도로 사용하세요.
 > 다운로드는 내장 yt-dlp 가 처리합니다 — 유튜브 변경으로 막히면 최신 릴리스로 갱신하세요

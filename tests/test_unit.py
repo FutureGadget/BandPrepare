@@ -899,6 +899,28 @@ def test_mainwindow_url_collect_sets_source_url_and_no_paths():
     assert opts.output_dir is None
 
 
+def test_mainwindow_url_cookies_from_browser_collected():
+    pytest.importorskip("PySide6")
+    _qapp()
+    from bandprepare.gui.app import MainWindow
+
+    win = MainWindow()
+    win._url_radio.setChecked(True)
+    win._url_edit.setText("https://youtu.be/abc")
+    # Default "none" → no cookies passed through.
+    assert win._collect_options().cookies_from_browser is None
+    # Selecting a browser sets the yt-dlp browser id (item data, lower-cased name).
+    idx = win._cookie_combo.findData("safari")
+    assert idx > 0
+    win._cookie_combo.setCurrentIndex(idx)
+    assert win._collect_options().cookies_from_browser == "safari"
+    # The cookie row is URL-only: hidden in file mode, shown in URL mode.
+    win._file_radio.setChecked(True)
+    assert not win._io_form.isRowVisible(win._cookie_combo)
+    win._url_radio.setChecked(True)
+    assert win._io_form.isRowVisible(win._cookie_combo)
+
+
 def test_mainwindow_url_with_explicit_output_kept():
     pytest.importorskip("PySide6")
     _qapp()

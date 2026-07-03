@@ -97,6 +97,8 @@ class Worker(QObject):
             explicit_output=self._opts.output_dir,
             progress_cb=dl_cb,
             verbose=self._opts.verbose,
+            cookies_from_browser=self._opts.cookies_from_browser,
+            cookies_file=self._opts.cookies_file,
         )
         self._opts.input_path = res.audio_path
         self._opts.output_dir = res.output_dir

@@ -76,6 +76,11 @@ class Options:
     # Set when the input is a URL (YouTube etc.). The GUI worker reads this to
     # fetch audio before running; the CLI fetches up-front and leaves it None.
     source_url: Optional[str] = None
+    # Optional cookies passed to yt-dlp for URL fetches, to get past YouTube's
+    # bot/sign-in gate. Only the GUI worker's fetch path reads these (the CLI
+    # passes its own flags straight to youtube.fetch and leaves them None).
+    cookies_from_browser: Optional[str] = None
+    cookies_file: Optional[Path] = None
     # Optional UI progress hook. The CLI leaves this None (keeps its tqdm output,
     # so there is no behavioural change); the GUI passes a callback to drive its
     # progress bar + log panel. See ProgressCallback above for the contract.

@@ -82,6 +82,14 @@ def build_parser() -> argparse.ArgumentParser:
                              "alpha-Wiener exponent for drums (LarsNet only, default 1.0)")
     parser.add_argument("--no-drum-wiener", action="store_true",
                         help="드럼 분리 Wiener 필터 비활성화 / disable Wiener filtering for drums")
+    parser.add_argument("--cookies-from-browser", dest="cookies_from_browser",
+                        default=None, metavar="BROWSER",
+                        help="로그인된 브라우저 쿠키로 유튜브 봇/로그인 차단 우회 "
+                             "(chrome, safari, firefox, edge, brave …) / use cookies from a "
+                             "logged-in browser to bypass YouTube's 'not a bot' check")
+    parser.add_argument("--cookies", dest="cookies_file", default=None, metavar="FILE",
+                        help="쿠키 파일(cookies.txt) 지정 / path to a Netscape cookies.txt file "
+                             "(alternative to --cookies-from-browser)")
     parser.add_argument("--overwrite", action="store_true",
                         help="기존 출력 덮어쓰기 / overwrite existing outputs")
     parser.add_argument("-v", "--verbose", action="store_true", help="상세 로그 / verbose logging")
@@ -203,6 +211,8 @@ def main(argv: list[str] | None = None) -> int:
             res = youtube.fetch(
                 args.input, dest_base=portable_base(Path.cwd()),
                 explicit_output=explicit, verbose=args.verbose,
+                cookies_from_browser=args.cookies_from_browser,
+                cookies_file=Path(args.cookies_file) if args.cookies_file else None,
             )
             input_path = res.audio_path
             output_dir = res.output_dir

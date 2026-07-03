@@ -144,6 +144,46 @@ def test_fetch_passes_ffmpeg_location(tmp_path, monkeypatch):
     assert _FakeYDL.last_opts["ffmpeg_location"] == str(Path("/x/bin/ffmpeg").parent)
 
 
+def test_fetch_passes_cookies_from_browser(tmp_path, monkeypatch):
+    _install_fake_ytdlp(monkeypatch)
+    youtube.fetch("https://youtu.be/x", dest_base=tmp_path, cookies_from_browser="Chrome")
+    # yt-dlp wants a (browser, profile, keyring, container) tuple; name lower-cased.
+    assert _FakeYDL.last_opts["cookiesfrombrowser"] == ("chrome", None, None, None)
+    assert "cookiefile" not in _FakeYDL.last_opts
+
+
+def test_fetch_passes_cookies_file(tmp_path, monkeypatch):
+    _install_fake_ytdlp(monkeypatch)
+    cookies = tmp_path / "cookies.txt"
+    youtube.fetch("https://youtu.be/x", dest_base=tmp_path, cookies_file=cookies)
+    assert _FakeYDL.last_opts["cookiefile"] == str(cookies)
+    assert "cookiesfrombrowser" not in _FakeYDL.last_opts
+
+
+def test_fetch_bot_error_hints_at_cookies(tmp_path, monkeypatch):
+    class _BotYDL(_FakeYDL):
+        def extract_info(self, url, download=True):
+            raise RuntimeError("ERROR: [youtube] Sign in to confirm you're not a bot.")
+
+    _install_fake_ytdlp(monkeypatch, _BotYDL)
+    with pytest.raises(DownloadError) as exc:
+        youtube.fetch("https://youtu.be/x", dest_base=tmp_path)
+    # The failure should point the user at the cookie remedy.
+    assert "--cookies-from-browser" in exc.value.message
+
+
+def test_fetch_bot_error_no_hint_when_cookies_already_set(tmp_path, monkeypatch):
+    class _BotYDL(_FakeYDL):
+        def extract_info(self, url, download=True):
+            raise RuntimeError("Sign in to confirm you're not a bot")
+
+    _install_fake_ytdlp(monkeypatch, _BotYDL)
+    with pytest.raises(DownloadError) as exc:
+        youtube.fetch("https://youtu.be/x", dest_base=tmp_path, cookies_from_browser="chrome")
+    # Already using cookies → don't re-suggest them.
+    assert "--cookies-from-browser" not in exc.value.message
+
+
 def test_fetch_forwards_download_progress(tmp_path, monkeypatch):
     _install_fake_ytdlp(monkeypatch)
     seen: list[float] = []
@@ -183,7 +223,8 @@ def test_cli_routes_url_to_fetch_then_run(tmp_path, monkeypatch):
 
     seen = {}
 
-    def fake_fetch(url, *, dest_base, explicit_output, verbose):
+    def fake_fetch(url, *, dest_base, explicit_output, verbose,
+                   cookies_from_browser=None, cookies_file=None):
         seen["url"] = url
         seen["explicit_output"] = explicit_output
         audio_file = tmp_path / "BandPrepareOutput" / "T" / "source.m4a"
@@ -215,7 +256,8 @@ def test_cli_url_with_explicit_output(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "prepare_ffmpeg_path", lambda: None)
     seen = {}
 
-    def fake_fetch(url, *, dest_base, explicit_output, verbose):
+    def fake_fetch(url, *, dest_base, explicit_output, verbose,
+                   cookies_from_browser=None, cookies_file=None):
         seen["explicit_output"] = explicit_output
         audio_file = Path(explicit_output) / "source.m4a"
         audio_file.parent.mkdir(parents=True, exist_ok=True)
@@ -236,7 +278,8 @@ def test_cli_download_error_returns_exit_code(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli, "prepare_ffmpeg_path", lambda: None)
 
-    def boom(url, *, dest_base, explicit_output, verbose):
+    def boom(url, *, dest_base, explicit_output, verbose,
+             cookies_from_browser=None, cookies_file=None):
         raise DownloadError("nope / nope")
 
     monkeypatch.setattr(cli.youtube, "fetch", boom)

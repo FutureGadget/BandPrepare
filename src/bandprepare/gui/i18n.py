@@ -97,6 +97,20 @@ _STRINGS: dict[str, dict[str, str]] = {
             "yt-dlp supports work too."
         ),
     },
+    "cookie_label": {"ko": "쿠키(차단 시)", "en": "Cookies (if blocked)"},
+    "cookie_none": {"ko": "사용 안 함", "en": "None"},
+    "cookie_hint": {
+        "ko": (
+            "유튜브가 ‘로그인 / 봇 확인’을 요구하며 다운로드를 막을 때, 로그인해 둔 "
+            "브라우저를 고르세요. 그 브라우저의 쿠키로 인증해 차단을 우회합니다. "
+            "(macOS는 키체인/전체 디스크 접근 권한을 물을 수 있습니다.)"
+        ),
+        "en": (
+            "If YouTube blocks the download asking to ‘sign in / confirm you’re not "
+            "a bot’, pick a browser you’re logged into — its cookies authenticate "
+            "the request. (macOS may prompt for Keychain / Full Disk Access.)"
+        ),
+    },
     "output_folder": {"ko": "출력 폴더", "en": "Output folder"},
     "choose_folder": {"ko": "폴더 선택…", "en": "Choose folder…"},
     # Short placeholder; the mode-specific detail is a wrapping description line

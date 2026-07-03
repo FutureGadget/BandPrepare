@@ -77,6 +77,8 @@ def fetch(
     explicit_output: Optional[Path] = None,
     progress_cb: Optional[DownloadProgress] = None,
     verbose: bool = False,
+    cookies_from_browser: Optional[str] = None,
+    cookies_file: Optional[Path] = None,
 ) -> FetchResult:
     """Download ``url``'s best audio to a file and return where it landed.
 
@@ -85,6 +87,10 @@ def fetch(
     ``dest_base / "BandPrepareOutput" / <title>`` — yt-dlp substitutes and
     sanitizes ``<title>`` into the path in a single download, so the per-song
     output folder is discovered from the result (no extra metadata round-trip).
+
+    ``cookies_from_browser`` (e.g. ``"chrome"``/``"safari"``) or ``cookies_file``
+    (a Netscape cookies.txt) authenticate the request with a logged-in session —
+    the reliable way past YouTube's "sign in to confirm you're not a bot" gate.
     """
     import yt_dlp  # heavy, dynamically-loaded extractors — import lazily
 
@@ -110,6 +116,14 @@ def fetch(
     if progress_cb is not None:
         ydl_opts["progress_hooks"] = [_progress_hook(progress_cb)]
 
+    # Cookies from a logged-in session bypass YouTube's bot/sign-in check.
+    # cookiesfrombrowser wants a (browser, profile, keyring, container) tuple; the
+    # browser name alone is enough (yt-dlp fills the rest). Both may be set.
+    if cookies_from_browser:
+        ydl_opts["cookiesfrombrowser"] = (cookies_from_browser.lower(), None, None, None)
+    if cookies_file:
+        ydl_opts["cookiefile"] = str(cookies_file)
+
     # Point yt-dlp at a usable ffmpeg (bundled or system). prepare_ffmpeg_path()
     # is idempotent and exposes a bare-named ffmpeg on PATH; pass its directory so
     # yt-dlp finds it even when only the version-named bundled binary exists.
@@ -122,10 +136,23 @@ def fetch(
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
     except Exception as exc:  # yt_dlp.utils.DownloadError and anything else
+        # A bot/sign-in challenge (or rate-limit) is fixable with cookies from a
+        # logged-in browser — point the user at that instead of a bare failure.
+        low = str(exc).lower()
+        hint = ""
+        if not (cookies_from_browser or cookies_file) and (
+            "sign in" in low or "not a bot" in low or "cookies" in low or "429" in low
+        ):
+            hint = (
+                "\n  ↳ 유튜브가 로그인/봇 확인을 요구합니다. 로그인된 브라우저의 쿠키로 우회하세요:"
+                "\n     CLI: --cookies-from-browser chrome (safari/firefox/edge…) 또는 --cookies cookies.txt"
+                "\n     GUI: URL 아래 ‘쿠키’ 옵션에서 브라우저 선택 / "
+                "use cookies from a logged-in browser (--cookies-from-browser / the GUI ‘Cookies’ option)."
+            )
         raise DownloadError(
             f"URL에서 음원을 받지 못했습니다(링크/네트워크/접근권한 확인). / "
             f"Could not fetch audio from the URL: {exc}\n"
-            f"  URL: {url}"
+            f"  URL: {url}{hint}"
         ) from exc
 
     # noplaylist still yields a playlist dict for some inputs; take the first entry.

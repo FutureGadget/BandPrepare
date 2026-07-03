@@ -202,6 +202,7 @@ def build_options(
     overwrite: bool,
     verbose: bool,
     source_url: str | None = None,
+    cookies_from_browser: str | None = None,
 ) -> Options:
     """Build an :class:`Options` from plain UI state (no widgets involved).
 
@@ -224,6 +225,7 @@ def build_options(
         verbose=verbose,
         minus=list(minus),
         source_url=source_url,
+        cookies_from_browser=cookies_from_browser or None,
     )
 
 
@@ -579,6 +581,20 @@ class MainWindow(QMainWindow):
             self._url_edit,
         )
 
+        # Optional cookies for the URL fetch: pick a logged-in browser to get past
+        # YouTube's "sign in / not a bot" gate. Item data is the yt-dlp browser id
+        # ("" = none); the browser names are proper nouns shown as-is. URL mode only.
+        self._cookie_combo = QComboBox()
+        self._cookie_combo.addItem("", "")  # index 0 = "none"; text set + retranslated
+        self._tr(lambda t: self._cookie_combo.setItemText(0, t), "cookie_none")
+        for _browser in ("Chrome", "Safari", "Firefox", "Edge", "Brave",
+                         "Chromium", "Opera", "Vivaldi", "Whale"):
+            self._cookie_combo.addItem(_browser, _browser.lower())
+        io_form.addRow(
+            self._labeled("cookie_label", lambda: self._i18n.t("cookie_hint")),
+            self._cookie_combo,
+        )
+
         self._output_edit = QLineEdit()
         self._tr(self._output_edit.setPlaceholderText, "output_empty")
         choose_folder = QPushButton()
@@ -867,6 +883,7 @@ class MainWindow(QMainWindow):
         file_mode = self._file_radio.isChecked()
         self._io_form.setRowVisible(self._file_row, file_mode)
         self._io_form.setRowVisible(self._url_edit, not file_mode)
+        self._io_form.setRowVisible(self._cookie_combo, not file_mode)  # URL-only
         if file_mode:
             self._url_edit.clear()
         else:
@@ -926,12 +943,14 @@ class MainWindow(QMainWindow):
 
         # Input/output paths differ between a URL (downloaded by the worker) and a
         # local file; everything else is gathered identically above.
+        cookies_from_browser: str | None = None
         if url_text:
             # URL takes precedence. input_path is filled by the worker after the
             # download; a blank output → title-based folder under the home dir.
             input_path: Path | None = None
             output_dir: Path | None = Path(output_text) if output_text else None
             source_url: str | None = url_text
+            cookies_from_browser = self._cookie_combo.currentData() or None
         else:
             input_path = Path(input_text)
             output_dir = Path(output_text or str(default_output_dir(input_text)))
@@ -941,6 +960,7 @@ class MainWindow(QMainWindow):
             input_path=input_path,
             output_dir=output_dir,
             source_url=source_url,
+            cookies_from_browser=cookies_from_browser,
             stem_model=self._current_stem_id(),
             drum_model=self._drum_combo.currentData() or registry.DEFAULT_DRUM_MODEL,
             stems=stems,
