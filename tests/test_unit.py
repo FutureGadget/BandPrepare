@@ -1077,7 +1077,10 @@ def test_portable_base_frozen_onedir_is_exe_dir(monkeypatch, tmp_path):
     # exe path at tmp_path so it's a real ABSOLUTE path on every OS: a hardcoded
     # POSIX path like /opt/... gains the current drive letter under Windows'
     # resolve() (WindowsPath('D:/opt/...')), which broke this test on Windows CI.
+    # The dir must exist and be writable — portable_base now falls back when it
+    # isn't (App Translocation / read-only mounts), so mkdir a real one.
     exe_dir = tmp_path / "BandPrepare"
+    exe_dir.mkdir()
     monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
     monkeypatch.setattr(cli.sys, "platform", "win32")
     monkeypatch.setattr(cli.sys, "executable", str(exe_dir / "bandprepare.exe"))
@@ -1092,10 +1095,47 @@ def test_portable_base_frozen_macos_app_is_bundle_parent(monkeypatch, tmp_path):
     # …/<dir>/BandPrepare.app/Contents/MacOS/bandprepare → output next to the .app.
     # Rooted at tmp_path so the path is absolute+real on every OS (see above); we
     # compare against the resolved form so the macOS /var→/private symlink matches.
+    # apps must exist+be writable (see onedir test) so the writability check passes.
     apps = tmp_path / "Apps"
+    apps.mkdir()
     exe = apps / "BandPrepare.app" / "Contents" / "MacOS" / "bandprepare"
     monkeypatch.setattr(cli.sys, "executable", str(exe))
     assert cli.portable_base(Path.cwd()) == apps.resolve()
+
+
+def test_portable_base_translocated_app_falls_back(monkeypatch, tmp_path):
+    from bandprepare import cli
+
+    # A downloaded .app run from Downloads is App-Translocated onto a read-only
+    # mount under …/AppTranslocation/…; "next to the app" is unwritable there, so
+    # portable_base must return the (writable) fallback instead of crashing the
+    # URL download with [Errno 30] Read-only file system.
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    exe = (
+        tmp_path / "AppTranslocation" / "ABC-123" / "d"
+        / "BandPrepare.app" / "Contents" / "MacOS" / "bandprepare"
+    )
+    monkeypatch.setattr(cli.sys, "executable", str(exe))
+    fallback = tmp_path / "home"
+    fallback.mkdir()
+    assert cli.portable_base(fallback) == fallback
+
+
+def test_portable_base_readonly_base_falls_back(monkeypatch, tmp_path):
+    from bandprepare import cli
+
+    # Any non-writable "next to the app" base (e.g. a read-only DMG/location, not
+    # just translocation) also falls back rather than failing at download time.
+    exe_dir = tmp_path / "BandPrepare"
+    exe_dir.mkdir()
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli.sys, "executable", str(exe_dir / "bandprepare.exe"))
+    monkeypatch.setattr(cli.os, "access", lambda path, mode: False)
+    fallback = tmp_path / "cwd"
+    fallback.mkdir()
+    assert cli.portable_base(fallback) == fallback
 
 
 # --- frozen-bundle SSL CA wiring -------------------------------------------

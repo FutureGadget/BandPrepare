@@ -121,8 +121,19 @@ _STRINGS: dict[str, dict[str, str]] = {
         "en": "Leave empty to save next to the input file, in BandPrepareOutput/<name>.",
     },
     "out_ph_url": {
-        "ko": "비워 두면 실행 파일 옆 BandPrepareOutput/<제목> 에 저장됩니다.",
-        "en": "Leave empty to save next to the executable, in BandPrepareOutput/<title>.",
+        "ko": (
+            "비워 두면 실행 파일 옆 BandPrepareOutput/<제목> 에 저장됩니다. "
+            "단, macOS에서 앱을 '다운로드' 폴더 등에서 바로 실행하면 보안상 "
+            "읽기 전용으로 격리되어 실행 파일 옆에 쓸 수 없으므로, 대신 홈 폴더의 "
+            "BandPrepareOutput 에 저장됩니다. 앱을 '응용 프로그램' 폴더로 옮겨 "
+            "실행하면 실행 파일 옆에 저장됩니다."
+        ),
+        "en": (
+            "Leave empty to save next to the executable, in BandPrepareOutput/<title>. "
+            "On macOS, an app run straight from Downloads is isolated read-only, so it "
+            "can't write next to itself — output then goes to BandPrepareOutput in your "
+            "home folder instead. Move the app to Applications to save it next to the app."
+        ),
     },
     "output_format": {"ko": "출력 포맷", "en": "Output format"},
     # --- stem model group ---

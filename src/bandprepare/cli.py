@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -121,6 +122,20 @@ def default_output_dir(input_path: str) -> Path:
     return src.parent / "BandPrepareOutput" / src.stem
 
 
+def _base_is_writable(base: Path) -> bool:
+    """Whether ``base`` can hold a new ``BandPrepareOutput`` folder.
+
+    A downloaded, not-yet-moved macOS ``.app`` is **App-Translocated**: macOS runs
+    it from a random *read-only* mount under ``…/AppTranslocation/…``, so the folder
+    "next to the app" is really that read-only mount and writing there fails with
+    ``[Errno 30] Read-only file system``. A read-only DMG behaves the same. The path
+    marker is the definitive signal; ``os.access`` also catches other read-only bases.
+    """
+    if os.sep + "AppTranslocation" + os.sep in str(base):
+        return False
+    return os.access(base, os.W_OK)
+
+
 def portable_base(fallback: Path) -> Path:
     """Base dir for the default URL output folder (``<base>/BandPrepareOutput``).
 
@@ -129,14 +144,21 @@ def portable_base(fallback: Path) -> Path:
     *contains* BandPrepare.app, so output lands next to the app in Finder rather
     than buried inside ``Contents/MacOS``. Running from source there is no bundled
     executable, so ``fallback`` is used (cwd for the CLI, home for the windowed GUI).
+
+    When that "next to the app" base is not writable — most importantly a
+    downloaded ``.app`` run under macOS App Translocation (see
+    :func:`_base_is_writable`) — ``fallback`` is used too, so URL downloads land in a
+    writable spot (``~/BandPrepareOutput``) instead of crashing on a read-only mount.
     """
     if not getattr(sys, "frozen", False):
         return fallback
     exe_dir = Path(sys.executable).resolve().parent
     # …/BandPrepare.app/Contents/MacOS/<exe> → step out to the .app's parent.
     if sys.platform == "darwin" and exe_dir.parent.name == "Contents":
-        return exe_dir.parent.parent.parent
-    return exe_dir
+        base = exe_dir.parent.parent.parent
+    else:
+        base = exe_dir
+    return base if _base_is_writable(base) else fallback
 
 
 def main(argv: list[str] | None = None) -> int:
