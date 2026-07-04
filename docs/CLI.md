@@ -158,26 +158,32 @@ cd /받은경로/bandprepare
 
 ```
 BandPrepareOutput/내곡/
-└── instruments/          ← 악기별 트랙
-    ├── vocals.wav        보컬
-    ├── bass.wav          베이스
-    ├── other.wav         그 외(기타·건반·신스 등)
-    └── drums.wav         드럼 전체
+└── htdemucs_ft/          ← 사용한 악기 분리 모델 이름 (모델을 바꾸면 다른 폴더가 생김)
+    └── instruments/      ← 악기별 트랙
+        ├── vocals.wav    보컬
+        ├── bass.wav      베이스
+        ├── other.wav     그 외(기타·건반·신스 등)
+        └── drums.wav     드럼 전체
 ```
 
-`--drum-split` 를 주면 드럼을 또 쪼갠 `drums/` 폴더가 추가됩니다:
+> 💡 곡 폴더 아래에 **사용한 모델 이름**(위에선 `htdemucs_ft`)으로 폴더가 한 겹 생깁니다.
+> 같은 곡을 `--stem-model bs_roformer` 로 다시 돌리면 `내곡/bs_roformer/` 가 옆에 생겨,
+> **여러 모델 결과를 서로 덮어쓰지 않고 나란히 비교**할 수 있습니다.
+
+`--drum-split` 를 주면 드럼을 또 쪼갠 `drums-<드럼모델>/` 폴더가 추가됩니다:
 
 ```
 BandPrepareOutput/내곡/
-├── instruments/
-│   └── drums.wav         드럼 전체(기본 보존, --no-keep-drums-stem 시 제외)
-└── drums/                ← 드럼을 또 쪼갠 것 (--drum-split)
-    ├── kick.wav          킥(베이스 드럼)
-    ├── snare.wav         스네어
-    ├── toms.wav          톰
-    ├── hihat.wav         하이햇
-    ├── ride.wav          라이드 심벌
-    └── crash.wav         크래쉬 심벌
+└── htdemucs_ft/
+    ├── instruments/
+    │   └── drums.wav         드럼 전체(기본 보존, --no-keep-drums-stem 시 제외)
+    └── drums-mdx23c/         ← 드럼을 또 쪼갠 것 (--drum-split, 폴더명에 드럼 모델 표시)
+        ├── kick.wav          킥(베이스 드럼)
+        ├── snare.wav         스네어
+        ├── toms.wav          톰
+        ├── hihat.wav         하이햇
+        ├── ride.wav          라이드 심벌
+        └── crash.wav         크래쉬 심벌
 ```
 
 각 파일은 그냥 음악 플레이어로 열어서 들으면 됩니다.
@@ -269,7 +275,7 @@ bandprepare-cli 내곡.mp3 --minus vocals,bass   # 여러 개는 콤마로 (둘 
 예) **기타만 뺀 백킹** (6스템 모델 `--stem-model htdemucs_6s` 로 분리한 경우):
 
 ```bash
-cd BandPrepareOutput/내곡/instruments
+cd BandPrepareOutput/내곡/htdemucs_6s/instruments   # 곡/<사용한 모델>/instruments
 ffmpeg -i vocals.wav -i bass.wav -i piano.wav -i other.wav -i drums.wav \
   -filter_complex amix=inputs=5:normalize=0 ../기타뺀_백킹.wav
 ```
@@ -283,7 +289,8 @@ ffmpeg -i vocals.wav -i bass.wav -i piano.wav -i other.wav -i drums.wav \
 
 ### 🥁 드럼 파트 연습 (킥·스네어 따로)
 
-`--drum-split` 를 주면 `drums/kick.wav`, `drums/snare.wav` … 가 만들어집니다.
+`--drum-split` 를 주면 `drums-<드럼모델>/kick.wav`, `drums-<드럼모델>/snare.wav` …
+(예: `drums-mdx23c/kick.wav`) 가 만들어집니다.
 드럼만 필요하면 드럼만 뽑아도 됩니다:
 
 ```bash

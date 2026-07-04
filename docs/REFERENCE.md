@@ -135,15 +135,20 @@ bandprepare-cli <input_audio | URL> [options]
 ## 출력 구조 / Output layout
 
 ```
-BandPrepareOutput/<곡이름>/        # 기본: 입력 파일 옆에 생성 (-o 로 변경 가능)
-├── instruments/
-│   ├── vocals.wav  bass.wav  other.wav     # htdemucs_6s 선택 시 guitar/piano 추가
-│   └── drums.wav            # 세부 분리 시에도 기본 보존 (--no-keep-drums-stem 시 제외)
-├── drums/                     # --drum-split 사용 시에만
-│   └── kick.wav  snare.wav  toms.wav  hihat.wav  ride.wav  crash.wav
-└── mixes/                     # --minus 사용 시에만
-    └── minus-<악기>.wav        # 예: minus-bass.wav, minus-vocals-bass.wav
+BandPrepareOutput/<곡이름>/            # 기본: 입력 파일 옆에 생성 (-o 로 변경 가능)
+└── <stem-model>/                     # 예: htdemucs_ft, bs_roformer — 사용한 악기 분리 모델
+    ├── instruments/
+    │   ├── vocals.wav  bass.wav  other.wav   # htdemucs_6s 선택 시 guitar/piano 추가
+    │   └── drums.wav          # 세부 분리 시에도 기본 보존 (--no-keep-drums-stem 시 제외)
+    ├── drums-<drum-model>/    # --drum-split 사용 시에만 (예: drums-mdx23c, drums-larsnet)
+    │   └── kick.wav  snare.wav  toms.wav  hihat.wav  ride.wav  crash.wav
+    └── mixes/                 # --minus 사용 시에만
+        └── minus-<악기>.wav    # 예: minus-bass.wav, minus-vocals-bass.wav
 ```
+
+곡 폴더 아래에 **사용한 모델 이름**으로 하위 폴더가 한 겹 생깁니다(악기 분리 모델은
+`<stem-model>/`, 드럼 세부 분리는 `drums-<drum-model>/`). 덕분에 **같은 곡을 여러 모델로
+돌려 나란히 비교**할 수 있고, 서로 덮어쓰지 않습니다.
 
 `--stems` 로 일부만 선택하면 해당 파일만 생성됩니다. `drums` 를 선택하지 않으면
 `--drum-split` 를 줘도 드럼 세부 분리는 수행하지 않습니다. `--minus` 는 이와 독립으로 동작해

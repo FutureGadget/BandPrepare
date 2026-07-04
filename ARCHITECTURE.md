@@ -25,10 +25,15 @@ BandPrepare는 음원 한 곡을 **2단계**로 분리하는 CLI입니다.
 │   → {kick, snare, (hihat,) cymbals/(ride,crash,) toms}       │
 └───────────────┬──────────────────────────────────────────────┘
                 ▼
-   output/<곡>/instruments/*.wav,  output/<곡>/drums/*.wav
+   output/<곡>/<stem-model>/instruments/*.wav,  …/<stem-model>/drums-<drum-model>/*.wav
 
-   (선택) --minus: 원본 믹스 − Σ(선택 스템) → output/<곡>/mixes/minus-*.wav
+   (선택) --minus: 원본 믹스 − Σ(선택 스템) → …/<stem-model>/mixes/minus-*.wav
 ```
+
+> 출력은 곡 폴더 아래 **모델 이름 계층**(`<stem-model>/`, 드럼은 `drums-<drum-model>/`)
+> 으로 네임스페이싱됩니다 — 같은 곡을 여러 모델로 돌려 비교할 때 서로 덮어쓰지 않도록.
+> 경로 구성은 `pipeline._model_root()` / `pipeline._drums_subdir()` 한 곳에서만 정해지며,
+> `planned_outputs()`(재실행 스킵 판정)와 `run()`(실제 저장)이 이를 공유합니다.
 
 두 단계 모두 **여러 모델 중 선택**할 수 있고, 각 모델은 동일한 `Separator`
 인터페이스 뒤에 숨겨진 **어댑터**로 구현됩니다. 선택지·메타데이터는 단일

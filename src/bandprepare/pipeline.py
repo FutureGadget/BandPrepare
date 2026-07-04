@@ -15,6 +15,13 @@ from .separation import registry
 if TYPE_CHECKING:
     import torch
 
+# Output layout under the per-song folder (``opts.output_dir``):
+#   <output_dir>/<stem_model>/instruments/<stem>.<fmt>
+#   <output_dir>/<stem_model>/mixes/minus-….<fmt>
+#   <output_dir>/<stem_model>/drums-<drum_model>/<piece>.<fmt>   (drum split only)
+# The <stem_model> level — and the ``-<drum_model>`` tag on the drums folder —
+# keep results from different models side by side, so the same song/URL can be
+# run through several models and compared instead of each run overwriting the last.
 INSTRUMENT_SUBDIR = "instruments"
 DRUMS_SUBDIR = "drums"
 MIXES_SUBDIR = "mixes"
@@ -93,10 +100,23 @@ def _will_split_drums(opts: Options) -> bool:
     return opts.drum_split and "drums" in opts.stems
 
 
+def _model_root(opts: Options) -> Path:
+    """Per-run output root ``<output_dir>/<stem_model>/``. The stem-model level
+    keeps different models' results side by side instead of overwriting."""
+    return opts.output_dir / opts.stem_model
+
+
+def _drums_subdir(opts: Options) -> str:
+    """Split drum pieces go in ``drums-<drum_model>`` so several drum models can
+    coexist under one stem-model root."""
+    return f"{DRUMS_SUBDIR}-{opts.drum_model}"
+
+
 def planned_outputs(opts: Options) -> list[Path]:
     """All files the run is expected to produce (used for re-run skip logic)."""
-    instr = opts.output_dir / INSTRUMENT_SUBDIR
-    drm = opts.output_dir / DRUMS_SUBDIR
+    root = _model_root(opts)
+    instr = root / INSTRUMENT_SUBDIR
+    drm = root / _drums_subdir(opts)
     ext = opts.fmt
     files: list[Path] = []
 
@@ -115,7 +135,7 @@ def planned_outputs(opts: Options) -> list[Path]:
             files.append(instr / f"drums.{ext}")
 
     if opts.minus:
-        files.append(opts.output_dir / MIXES_SUBDIR / _minus_filename(opts.minus, ext))
+        files.append(root / MIXES_SUBDIR / _minus_filename(opts.minus, ext))
     return files
 
 
@@ -147,6 +167,7 @@ def run(opts: Options) -> int:
 
     stem_info = registry.resolve_stem(opts.stem_model)
     drum_info = registry.resolve_drum(opts.drum_model) if _will_split_drums(opts) else None
+    model_root = _model_root(opts)
 
     opts.input_path = audio.validate_input(opts.input_path)
 
@@ -173,7 +194,7 @@ def run(opts: Options) -> int:
     emit("start", 0.0, "시작 / starting")
 
     logger.info("입력 / input      : %s", opts.input_path)
-    logger.info("출력 / output     : %s", opts.output_dir)
+    logger.info("출력 / output     : %s", model_root)
     logger.info("장치 / device     : %s", opts.resolved_device)
     logger.info("포맷 / format     : %s", opts.fmt)
     logger.info("스템 / stems      : %s", ", ".join(opts.stems))
@@ -207,7 +228,7 @@ def run(opts: Options) -> int:
         progress_cb=model_progress("separate_stems", 0.10, stems_done_frac),
     )
 
-    instr_dir = opts.output_dir / INSTRUMENT_SUBDIR
+    instr_dir = model_root / INSTRUMENT_SUBDIR
     written: list[Path] = []
 
     for name, tensor in sources.items():
@@ -235,7 +256,7 @@ def run(opts: Options) -> int:
             )
         emit("minus", stems_done_frac, "마이너스원 생성 / building mix-minus")
         mixdown = compute_minus(wav, sources, opts.minus)
-        out_path = opts.output_dir / MIXES_SUBDIR / _minus_filename(opts.minus, opts.fmt)
+        out_path = model_root / MIXES_SUBDIR / _minus_filename(opts.minus, opts.fmt)
         audio.save_waveform(mixdown, out_path, stem_info.samplerate, opts.fmt)
         written.append(out_path)
         step(logger, f"마이너스원 저장 / saved mix-minus: {out_path}")
@@ -254,7 +275,7 @@ def run(opts: Options) -> int:
             sources["drums"], stem_info.samplerate, progress=True,
             progress_cb=model_progress("separate_drums", 0.68, 0.98),
         )
-        drums_dir = opts.output_dir / DRUMS_SUBDIR
+        drums_dir = model_root / _drums_subdir(opts)
         for piece in drum_info.output_stems:
             if piece not in pieces:
                 continue

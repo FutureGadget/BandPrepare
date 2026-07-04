@@ -146,28 +146,28 @@ def _opts(**kw):
 def test_planned_outputs_full_with_drum_split():
     files = planned_outputs(_opts())
     names = {p.as_posix() for p in files}
-    # non-drum instruments
-    assert "out/instruments/vocals.wav" in names
-    assert "out/instruments/bass.wav" in names
+    # non-drum instruments (under the per-stem-model root)
+    assert "out/htdemucs_ft/instruments/vocals.wav" in names
+    assert "out/htdemucs_ft/instruments/bass.wav" in names
     # drums split into pieces; the full drums stem is also kept by default
-    assert "out/instruments/drums.wav" in names
+    assert "out/htdemucs_ft/instruments/drums.wav" in names
     for piece in DRUM_STEMS:
-        assert f"out/drums/{piece}.wav" in names
+        assert f"out/htdemucs_ft/drums-larsnet/{piece}.wav" in names
 
 
 def test_planned_outputs_mdx23c_six_pieces():
     files = planned_outputs(_opts(drum_model="mdx23c"))
     names = {p.as_posix() for p in files}
     for piece in ("kick", "snare", "toms", "hihat", "ride", "crash"):
-        assert f"out/drums/{piece}.wav" in names
+        assert f"out/htdemucs_ft/drums-mdx23c/{piece}.wav" in names
     # the full drums stem is kept by default alongside the pieces
-    assert "out/instruments/drums.wav" in names
+    assert "out/htdemucs_ft/instruments/drums.wav" in names
 
 
 def test_planned_outputs_no_keep_drums_stem():
     files = planned_outputs(_opts(keep_drums_stem=False))
     names = {p.as_posix() for p in files}
-    assert "out/instruments/drums.wav" not in names
+    assert "out/htdemucs_ft/instruments/drums.wav" not in names
 
 
 def test_cli_keep_drums_stem_default_on():
@@ -196,26 +196,48 @@ def test_options_drum_split_default_off():
 def test_planned_outputs_no_drum_split():
     files = planned_outputs(_opts(drum_split=False))
     names = {p.as_posix() for p in files}
-    assert "out/instruments/drums.wav" in names
-    assert not any("/drums/" in n for n in names)
+    assert "out/htdemucs_ft/instruments/drums.wav" in names
+    assert not any("/drums-" in n for n in names)
 
 
 def test_planned_outputs_subset_no_drums():
     files = planned_outputs(_opts(stems=["vocals", "bass"]))
     names = {p.as_posix() for p in files}
-    assert names == {"out/instruments/vocals.wav", "out/instruments/bass.wav"}
+    assert names == {"out/htdemucs_ft/instruments/vocals.wav",
+                     "out/htdemucs_ft/instruments/bass.wav"}
 
 
 def test_planned_outputs_includes_minus():
     files = planned_outputs(_opts(minus=["bass"]))
     names = {p.as_posix() for p in files}
-    assert "out/mixes/minus-bass.wav" in names
+    assert "out/htdemucs_ft/mixes/minus-bass.wav" in names
 
 
 def test_planned_outputs_minus_multiple():
     files = planned_outputs(_opts(minus=["vocals", "bass"]))
     names = {p.as_posix() for p in files}
-    assert "out/mixes/minus-vocals-bass.wav" in names
+    assert "out/htdemucs_ft/mixes/minus-vocals-bass.wav" in names
+
+
+def test_planned_outputs_namespaced_by_stem_model():
+    # Same song, two stem models → disjoint roots, so comparing models never
+    # overwrites: each lands under out/<stem_model>/.
+    a = {p.as_posix() for p in planned_outputs(_opts(stem_model="htdemucs_ft"))}
+    b = {p.as_posix() for p in planned_outputs(_opts(stem_model="bs_roformer"))}
+    assert a and b
+    assert all(n.startswith("out/htdemucs_ft/") for n in a)
+    assert all(n.startswith("out/bs_roformer/") for n in b)
+    assert a.isdisjoint(b)
+
+
+def test_planned_outputs_drums_tagged_by_drum_model():
+    # Same stem model, two drum models → distinct drums-<model> folders side by
+    # side, so drum models can be compared without clobbering each other.
+    larsnet = {p.as_posix() for p in planned_outputs(_opts(drum_model="larsnet"))}
+    mdx = {p.as_posix() for p in planned_outputs(_opts(drum_model="mdx23c"))}
+    assert any("/drums-larsnet/" in n for n in larsnet)
+    assert any("/drums-mdx23c/" in n for n in mdx)
+    assert not any("/drums-mdx23c/" in n for n in larsnet)
 
 
 def test_compute_minus_subtracts_and_aligns_length():
