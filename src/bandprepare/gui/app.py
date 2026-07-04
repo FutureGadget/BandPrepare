@@ -94,6 +94,20 @@ def _tip(text: str) -> str:
     return "<div>" + html.escape(text).replace("\n", "<br>") + "</div>"
 
 
+class _NoScrollComboBox(QComboBox):
+    """A combo box whose selection never changes on mouse-wheel scroll.
+
+    Qt's default rolls the current item when the wheel turns while the box is
+    merely hovered, so scrolling the form past a dropdown silently changes a
+    setting. We drop the wheel event (leaving it un-accepted so it bubbles to the
+    parent, letting the surrounding scroll area scroll instead) — the value then
+    only changes on click or keyboard, which is what users expect.
+    """
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt override
+        event.ignore()
+
+
 class _HelpButton(QToolButton):
     """A small ``ⓘ`` button that reveals its help text on click, not hover.
 
@@ -584,7 +598,7 @@ class MainWindow(QMainWindow):
         # Optional cookies for the URL fetch: pick a logged-in browser to get past
         # YouTube's "sign in / not a bot" gate. Item data is the yt-dlp browser id
         # ("" = none); the browser names are proper nouns shown as-is. URL mode only.
-        self._cookie_combo = QComboBox()
+        self._cookie_combo = _NoScrollComboBox()
         self._cookie_combo.addItem("", "")  # index 0 = "none"; text set + retranslated
         self._tr(lambda t: self._cookie_combo.setItemText(0, t), "cookie_none")
         for _browser in ("Chrome", "Safari", "Firefox", "Edge", "Brave",
@@ -615,7 +629,7 @@ class MainWindow(QMainWindow):
             out_row,
         )
 
-        self._fmt_combo = QComboBox()
+        self._fmt_combo = _NoScrollComboBox()
         self._fmt_combo.addItems(list(audio.SUPPORTED_FORMATS))
         io_form.addRow(self._labeled("output_format"), self._fmt_combo)
         root.addWidget(io_group)
@@ -625,7 +639,7 @@ class MainWindow(QMainWindow):
         stem_box = QVBoxLayout(stem_group)
         self._section_header(stem_box, "stem_group")
         stem_form = self._left_form()
-        self._stem_combo = QComboBox()
+        self._stem_combo = _NoScrollComboBox()
         self._stem_combo.currentIndexChanged.connect(self._on_stem_model_changed)
         stem_form.addRow(
             self._labeled(
@@ -687,7 +701,7 @@ class MainWindow(QMainWindow):
         drum_body_box = QVBoxLayout(self._drum_body)
         drum_body_box.setContentsMargins(0, 0, 0, 0)
         drum_form = self._left_form()
-        self._drum_combo = QComboBox()
+        self._drum_combo = _NoScrollComboBox()
         drum_form.addRow(
             self._labeled(
                 "drum_model",
@@ -714,7 +728,7 @@ class MainWindow(QMainWindow):
 
         # Device as a form row so its label lines up with the other sections.
         other_form = self._left_form()
-        self._device_combo = QComboBox()
+        self._device_combo = _NoScrollComboBox()
         self._device_combo.addItems(list(VALID_CHOICES))
         other_form.addRow(
             self._labeled("device", lambda: self._i18n.t("device_tip")),

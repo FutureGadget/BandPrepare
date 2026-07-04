@@ -780,6 +780,39 @@ def test_mainwindow_stem_checkboxes_and_drum_controls():
     assert win._keep_drums_check.isEnabled()
 
 
+def test_mainwindow_combos_ignore_wheel_scroll():
+    # Scrolling the wheel over a dropdown must NOT change its selection — the
+    # value only changes on click/keyboard. Checked across every combo. (The
+    # ignored event bubbles up so a parent scroll area scrolls instead, which is
+    # why we assert on the combo's index rather than the event's accepted flag.)
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    app = _qapp()
+    from bandprepare.gui.app import MainWindow, _NoScrollComboBox
+
+    win = MainWindow()
+    combos = [win._fmt_combo, win._stem_combo, win._drum_combo,
+              win._device_combo, win._cookie_combo]
+    for combo in combos:
+        assert isinstance(combo, _NoScrollComboBox)
+        if combo.count() < 2:
+            continue
+        combo.setEnabled(True)
+        combo.setCurrentIndex(0)
+        ev = QWheelEvent(
+            QPointF(5, 5), QPointF(5, 5), QPoint(0, 0), QPoint(0, -120),
+            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase, False,
+        )
+        app.sendEvent(combo, ev)
+        assert combo.currentIndex() == 0        # unchanged by the wheel
+        # sanity: it still changes programmatically (and thus by click/keyboard)
+        combo.setCurrentIndex(1)
+        assert combo.currentIndex() == 1
+
+
 def test_mainwindow_drum_split_off_disables_children_and_autochecks_keep():
     pytest.importorskip("PySide6")
     _qapp()
